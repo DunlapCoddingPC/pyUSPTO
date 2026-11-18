@@ -1,22 +1,29 @@
 """Tests for the OASearchClient in pyUSPTO.clients.oa_search.
 
 This module tests OASearchClient initialization, search, lookup by record
-identifier, and pagination.
+identifier, search result downloads, and pagination.
 """
 
 from collections.abc import Iterator
+from datetime import date
 from typing import Any
 from unittest.mock import MagicMock, patch
 
 import pytest
+import requests
 
 from pyUSPTO.clients.oa_search import OASearchClient
 from pyUSPTO.config import USPTOConfig
-from pyUSPTO.models.oa_search import OASearchRecord, OASearchResponse
+from pyUSPTO.models.oa_search import (
+    OASearchDownloadResponse,
+    OASearchRecord,
+    OASearchResponse,
+)
 from pyUSPTO.warnings import USPTODataMismatchWarning
 
 RECORD_ID = "00efb6cc483ed71b9cc1e9ca73880ae9"
 SEARCH_ENDPOINT = "api/v1/patent/office-action/search"
+DOWNLOAD_ENDPOINT = "api/v1/patent/office-action/search/download"
 
 
 # --- Fixtures ---
@@ -39,6 +46,16 @@ def client_with_mocked_request(
     """Provides a client with a mocked _get_model method."""
     with patch.object(client, "_get_model", autospec=True) as mock_get_model:
         yield client, mock_get_model
+
+
+@pytest.fixture
+def client_with_mocked_stream(
+    client: OASearchClient,
+) -> Iterator[tuple[OASearchClient, MagicMock]]:
+    """Provides a client with a mocked _stream_request method."""
+    with patch.object(client, "_stream_request", autospec=True) as mock_stream_request:
+        mock_stream_request.return_value = MagicMock(spec=requests.Response)
+        yield client, mock_stream_request
 
 
 @pytest.fixture
@@ -68,6 +85,19 @@ def response_with_record(record: OASearchRecord) -> OASearchResponse:
 def response_empty() -> OASearchResponse:
     """Provides a response with no records."""
     return OASearchResponse(count=0, office_action_data_bag=[])
+
+
+@pytest.fixture
+def download_response() -> OASearchDownloadResponse:
+    """Provides a download response holding one record of application 14339556."""
+    return OASearchDownloadResponse(
+        office_actions_data=[
+            OASearchRecord(
+                office_action_record_identifier="799b98a860389790937e166b85e57754",
+                submission_date=date(2015, 6, 9),
+            )
+        ]
+    )
 
 
 @pytest.fixture
@@ -509,6 +539,290 @@ class TestGetRecordById:
             response_class=OASearchResponse,
             params=None,
         )
+
+
+class TestDownloadSearchResults:
+    """Tests for the download_search_results method."""
+
+    def test_json_parses_download_response(
+        self,
+        client_with_mocked_request: tuple[OASearchClient, MagicMock],
+        download_response: OASearchDownloadResponse,
+    ) -> None:
+        client, mock_get_model = client_with_mocked_request
+        mock_get_model.return_value = download_response
+
+        result = client.download_search_results(
+            format="json", query="applicationNumberText:14339556"
+        )
+
+        assert result is download_response
+        mock_get_model.assert_called_once_with(
+            method="GET",
+            endpoint=DOWNLOAD_ENDPOINT,
+            response_class=OASearchDownloadResponse,
+            params={"format": "json", "q": "applicationNumberText:14339556"},
+        )
+
+    def test_format_defaults_to_json(
+        self,
+        client_with_mocked_request: tuple[OASearchClient, MagicMock],
+        download_response: OASearchDownloadResponse,
+    ) -> None:
+        client, mock_get_model = client_with_mocked_request
+        mock_get_model.return_value = download_response
+
+        client.download_search_results()
+
+        mock_get_model.assert_called_once_with(
+            method="GET",
+            endpoint=DOWNLOAD_ENDPOINT,
+            response_class=OASearchDownloadResponse,
+            params={"format": "json"},
+        )
+
+    def test_format_is_case_insensitive(
+        self,
+        client_with_mocked_request: tuple[OASearchClient, MagicMock],
+        download_response: OASearchDownloadResponse,
+    ) -> None:
+        client, mock_get_model = client_with_mocked_request
+        mock_get_model.return_value = download_response
+
+        result = client.download_search_results(format="JSON")
+
+        assert result is download_response
+        assert mock_get_model.call_args.kwargs["params"] == {"format": "JSON"}
+
+    def test_csv_without_destination_returns_stream_response(
+        self,
+        client_with_mocked_stream: tuple[OASearchClient, MagicMock],
+    ) -> None:
+        client, mock_stream_request = client_with_mocked_stream
+
+        result = client.download_search_results(
+            format="csv", query="applicationNumberText:14339556"
+        )
+
+        assert result is mock_stream_request.return_value
+        mock_stream_request.assert_called_once_with(
+            method="GET",
+            endpoint=DOWNLOAD_ENDPOINT,
+            params={"format": "csv", "q": "applicationNumberText:14339556"},
+        )
+
+    def test_csv_with_destination_saves_file(
+        self,
+        client_with_mocked_stream: tuple[OASearchClient, MagicMock],
+        tmp_path: Any,
+    ) -> None:
+        client, mock_stream_request = client_with_mocked_stream
+        expected_path = str(tmp_path / "oa_search_results.csv")
+
+        with patch.object(
+            client, "_save_response_to_file", autospec=True, return_value=expected_path
+        ) as mock_save:
+            result = client.download_search_results(
+                format="csv",
+                application_number_q="14339556",
+                destination=str(tmp_path),
+            )
+
+        assert result == expected_path
+        mock_save.assert_called_once_with(
+            response=mock_stream_request.return_value,
+            destination=str(tmp_path),
+            file_name="oa_search_results.csv",
+            overwrite=False,
+        )
+
+    def test_csv_custom_file_name_and_overwrite_pass_through(
+        self,
+        client_with_mocked_stream: tuple[OASearchClient, MagicMock],
+        tmp_path: Any,
+    ) -> None:
+        client, mock_stream_request = client_with_mocked_stream
+        expected_path = str(tmp_path / "app_14339556.csv")
+
+        with patch.object(
+            client, "_save_response_to_file", autospec=True, return_value=expected_path
+        ) as mock_save:
+            result = client.download_search_results(
+                format="csv",
+                application_number_q="14339556",
+                destination=str(tmp_path),
+                file_name="app_14339556.csv",
+                overwrite=True,
+            )
+
+        assert result == expected_path
+        mock_save.assert_called_once_with(
+            response=mock_stream_request.return_value,
+            destination=str(tmp_path),
+            file_name="app_14339556.csv",
+            overwrite=True,
+        )
+
+    def test_file_options_are_ignored_for_json(
+        self,
+        client_with_mocked_request: tuple[OASearchClient, MagicMock],
+        download_response: OASearchDownloadResponse,
+        tmp_path: Any,
+    ) -> None:
+        client, mock_get_model = client_with_mocked_request
+        mock_get_model.return_value = download_response
+
+        with patch.object(client, "_save_response_to_file", autospec=True) as mock_save:
+            result = client.download_search_results(
+                format="json", destination=str(tmp_path), file_name="ignored.csv"
+            )
+
+        assert result is download_response
+        mock_save.assert_not_called()
+
+    @pytest.mark.parametrize(
+        ("kwargs", "expected_params"),
+        [
+            ({"sort": "submissionDate asc"}, {"sort": "submissionDate asc"}),
+            ({"offset": 2}, {"offset": 2}),
+            ({"limit": 2}, {"limit": 2}),
+            (
+                {"fields": "officeActionRecordIdentifier,submissionDate"},
+                {"fields": "officeActionRecordIdentifier,submissionDate"},
+            ),
+            ({"filters": "documentCode CTNF"}, {"filters": "documentCode CTNF"}),
+            (
+                {"range_filters": "submissionDate 2016-01-01:2016-12-31"},
+                {"rangeFilters": "submissionDate 2016-01-01:2016-12-31"},
+            ),
+            (
+                {"additional_query_params": {"customParam": "customValue"}},
+                {"customParam": "customValue"},
+            ),
+        ],
+    )
+    def test_pass_through_parameters(
+        self,
+        client_with_mocked_request: tuple[OASearchClient, MagicMock],
+        download_response: OASearchDownloadResponse,
+        kwargs: dict[str, Any],
+        expected_params: dict[str, Any],
+    ) -> None:
+        client, mock_get_model = client_with_mocked_request
+        mock_get_model.return_value = download_response
+
+        client.download_search_results(**kwargs)
+
+        mock_get_model.assert_called_once_with(
+            method="GET",
+            endpoint=DOWNLOAD_ENDPOINT,
+            response_class=OASearchDownloadResponse,
+            params={"format": "json", **expected_params},
+        )
+
+    def test_query_wins_over_convenience_filter(
+        self,
+        client_with_mocked_request: tuple[OASearchClient, MagicMock],
+        download_response: OASearchDownloadResponse,
+    ) -> None:
+        client, mock_get_model = client_with_mocked_request
+        mock_get_model.return_value = download_response
+
+        client.download_search_results(
+            query="applicationNumberText:14339556", patent_number_q="9585397"
+        )
+
+        assert (
+            mock_get_model.call_args.kwargs["params"]["q"]
+            == "applicationNumberText:14339556"
+        )
+
+    def test_convenience_filter_builds_q(
+        self,
+        client_with_mocked_request: tuple[OASearchClient, MagicMock],
+        download_response: OASearchDownloadResponse,
+    ) -> None:
+        client, mock_get_model = client_with_mocked_request
+        mock_get_model.return_value = download_response
+
+        client.download_search_results(application_number_q="14/339,556")
+
+        mock_get_model.assert_called_once_with(
+            method="GET",
+            endpoint=DOWNLOAD_ENDPOINT,
+            response_class=OASearchDownloadResponse,
+            params={"format": "json", "q": "applicationNumberText:14339556"},
+        )
+
+    def test_every_convenience_filter_is_forwarded(
+        self,
+        client_with_mocked_request: tuple[OASearchClient, MagicMock],
+        download_response: OASearchDownloadResponse,
+    ) -> None:
+        client, mock_get_model = client_with_mocked_request
+        mock_get_model.return_value = download_response
+
+        client.download_search_results(
+            application_number_q="14339556",
+            patent_number_q="9585397",
+            document_code_q=["CTNF", "CTFR"],
+            rejection_type_q="DoublePatent",
+            group_art_unit_number_q=1671,
+            invention_title_q="PEROXYCARBOXYLIC ACID",
+            office_action_text_q="double patenting",
+            submission_date_from_q="2016-01-01",
+            submission_date_to_q="2016-12-31",
+            filing_date_from_q="2014-07-24",
+            filing_date_to_q="2014-07-24",
+        )
+
+        assert mock_get_model.call_args.kwargs["params"]["q"] == (
+            "applicationNumberText:14339556"
+            " AND patentNumber:9585397"
+            " AND documentCode:(CTNF OR CTFR)"
+            " AND rejectionTypeBag:DoublePatent"
+            " AND groupArtUnitNumber:1671"
+            ' AND inventionTitle:"PEROXYCARBOXYLIC ACID"'
+            ' AND officeActionText:"double patenting"'
+            " AND submissionDate:[2016-01-01 TO 2016-12-31]"
+            " AND filingDate:[2014-07-24 TO 2014-07-24]"
+        )
+
+    def test_convenience_filters_apply_to_csv(
+        self,
+        client_with_mocked_stream: tuple[OASearchClient, MagicMock],
+    ) -> None:
+        client, mock_stream_request = client_with_mocked_stream
+
+        client.download_search_results(
+            format="csv",
+            application_number_q="14339556",
+            document_code_q=["CTNF", "CTFR"],
+        )
+
+        mock_stream_request.assert_called_once_with(
+            method="GET",
+            endpoint=DOWNLOAD_ENDPOINT,
+            params={
+                "format": "csv",
+                "q": "applicationNumberText:14339556 AND documentCode:(CTNF OR CTFR)",
+            },
+        )
+
+    def test_bad_code_raises_before_any_request(
+        self,
+        client_with_mocked_request: tuple[OASearchClient, MagicMock],
+    ) -> None:
+        client, mock_get_model = client_with_mocked_request
+
+        with patch.object(client, "_stream_request", autospec=True) as mock_stream:
+            with pytest.raises(ValueError, match="query"):
+                client.download_search_results(
+                    format="csv", document_code_q="CTNF OR CTFR"
+                )
+
+        mock_get_model.assert_not_called()
+        mock_stream.assert_not_called()
 
 
 class TestPaginate:
