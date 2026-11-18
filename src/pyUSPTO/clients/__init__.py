@@ -8,6 +8,7 @@ from pyUSPTO.clients.enriched_citations import EnrichedCitationsClient
 from pyUSPTO.clients.oa_actions import OAActionsClient
 from pyUSPTO.clients.oa_citations import OACitationsClient
 from pyUSPTO.clients.oa_rejections import OARejectionsClient
+from pyUSPTO.clients.oa_search import OASearchClient
 from pyUSPTO.clients.patent_data import PatentDataClient
 from pyUSPTO.clients.petition_decisions import (
     FinalPetitionDecisionsClient,
@@ -23,6 +24,7 @@ __all__ = [
     "OAActionsClient",
     "OACitationsClient",
     "OARejectionsClient",
+    "OASearchClient",
     "PatentDataClient",
     "PetitionDecisionsClient",
     "FinalPetitionDecisionsClient",
