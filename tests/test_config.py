@@ -82,6 +82,7 @@ class TestUSPTOConfig:
         assert config.oa_actions_base_url == "https://oa.example.com"
         assert config.oa_rejections_base_url == "https://rejections.example.com"
         assert config.oa_citations_base_url == "https://oacitations.example.com"
+        assert config.oa_search_base_url == "https://oasearch.example.com"
 
     def test_config_from_env_custom_urls(self, monkeypatch):
         """Test USPTOConfig.from_env() reads custom URLs"""
