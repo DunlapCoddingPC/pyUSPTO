@@ -796,8 +796,8 @@ class TestDownloadSearchResults:
             office_action_text_q="double patenting",
             submission_date_from_q="2016-01-01",
             submission_date_to_q="2016-12-31",
-            filing_date_from_q="2014-07-24",
-            filing_date_to_q="2014-07-24",
+            filing_date_from_q="2014-07-01",
+            filing_date_to_q="2014-07-31",
         )
 
         assert mock_get_model.call_args.kwargs["params"]["q"] == (
@@ -809,7 +809,7 @@ class TestDownloadSearchResults:
             ' AND inventionTitle:"PEROXYCARBOXYLIC ACID"'
             ' AND officeActionText:"double patenting"'
             " AND submissionDate:[2016-01-01 TO 2016-12-31]"
-            " AND filingDate:[2014-07-24 TO 2014-07-24]"
+            " AND filingDate:[2014-07-01 TO 2014-07-31]"
         )
 
     def test_convenience_filters_apply_to_csv(
@@ -1010,6 +1010,27 @@ class TestOfficeActionText:
             None,
             f"{RECORD_ID}.txt",
             False,
+        )
+
+    def test_download_slash_in_identifier_is_percent_encoded(
+        self,
+        client_with_mocked_stream: tuple[OASearchClient, MagicMock],
+        tmp_path: Any,
+    ) -> None:
+        client, mock_stream_request = client_with_mocked_stream
+
+        with patch.object(
+            client,
+            "_save_response_to_file",
+            autospec=True,
+            return_value=str(tmp_path / "saved.txt"),
+        ):
+            client.download_office_action_text(f"{RECORD_ID}/../search")
+
+        mock_stream_request.assert_called_once_with(
+            "GET",
+            f"api/v1/patent/office-action/{RECORD_ID}%2F..%2Fsearch"
+            "/download/officeActionText",
         )
 
     def test_download_surrounding_whitespace_is_stripped(

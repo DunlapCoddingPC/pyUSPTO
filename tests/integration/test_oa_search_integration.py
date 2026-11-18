@@ -277,6 +277,26 @@ class TestOASearchIntegration:
             ("2252dbb184af7fa841c96b43f5317b96", date(2015, 11, 6)),
         ]
 
+    def test_download_search_results_json_with_filters(
+        self, oa_search_client: OASearchClient
+    ) -> None:
+        """Test a filtered JSON download returns the 3 non-final rejections in order."""
+        download = oa_search_client.download_search_results(
+            format="json",
+            application_number_q=APPLICATION_NUMBER,
+            filters="documentCode CTNF",
+            sort="submissionDate asc",
+        )
+
+        assert isinstance(download, OASearchDownloadResponse)
+        assert [
+            r.office_action_record_identifier for r in download.office_actions_data
+        ] == [
+            "51a99092698862e64446344c00beb3a7",
+            "799b98a860389790937e166b85e57754",
+            "00efb6cc483ed71b9cc1e9ca73880ae9",
+        ]
+
     def test_download_search_results_csv(
         self, oa_search_client: OASearchClient
     ) -> None:
