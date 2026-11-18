@@ -4,6 +4,7 @@ This module tests OASearchClient initialization, search, lookup by record
 identifier, search result downloads, and pagination.
 """
 
+import io
 from collections.abc import Iterator
 from datetime import date
 from typing import Any
@@ -24,6 +25,7 @@ from pyUSPTO.warnings import USPTODataMismatchWarning
 RECORD_ID = "00efb6cc483ed71b9cc1e9ca73880ae9"
 SEARCH_ENDPOINT = "api/v1/patent/office-action/search"
 DOWNLOAD_ENDPOINT = "api/v1/patent/office-action/search/download"
+TEXT_ENDPOINT = f"api/v1/patent/office-action/{RECORD_ID}/download/officeActionText"
 
 
 # --- Fixtures ---
@@ -902,3 +904,155 @@ class TestPaginate:
                 "limit": 2,
             },
         ]
+
+
+class TestOfficeActionText:
+    """Tests for the get_office_action_text and download_office_action_text methods."""
+
+    @pytest.fixture
+    def client_with_mocked_text(
+        self, client: OASearchClient
+    ) -> Iterator[tuple[OASearchClient, MagicMock]]:
+        """Provides a client with a mocked _get_text method."""
+        with patch.object(client, "_get_text", autospec=True) as mock_get_text:
+            mock_get_text.return_value = "Applicant’s remarks §"
+            yield client, mock_get_text
+
+    def test_get_text_calls_get_text_and_returns_its_value(
+        self,
+        client_with_mocked_text: tuple[OASearchClient, MagicMock],
+    ) -> None:
+        client, mock_get_text = client_with_mocked_text
+
+        result = client.get_office_action_text(RECORD_ID)
+
+        assert result == "Applicant’s remarks §"
+        mock_get_text.assert_called_once_with("GET", TEXT_ENDPOINT)
+
+    def test_get_text_slash_in_identifier_is_percent_encoded(
+        self,
+        client_with_mocked_text: tuple[OASearchClient, MagicMock],
+    ) -> None:
+        client, mock_get_text = client_with_mocked_text
+
+        client.get_office_action_text(f"{RECORD_ID}/../search")
+
+        mock_get_text.assert_called_once_with(
+            "GET",
+            f"api/v1/patent/office-action/{RECORD_ID}%2F..%2Fsearch"
+            "/download/officeActionText",
+        )
+
+    @pytest.mark.parametrize("blank", ["", "  "])
+    def test_get_text_blank_identifier_raises(
+        self,
+        client_with_mocked_text: tuple[OASearchClient, MagicMock],
+        blank: str,
+    ) -> None:
+        client, mock_get_text = client_with_mocked_text
+
+        with pytest.raises(
+            ValueError, match="office_action_record_identifier must not be blank."
+        ):
+            client.get_office_action_text(blank)
+
+        mock_get_text.assert_not_called()
+
+    def test_download_defaults_file_name_to_identifier_txt(
+        self,
+        client_with_mocked_stream: tuple[OASearchClient, MagicMock],
+        tmp_path: Any,
+    ) -> None:
+        client, mock_stream_request = client_with_mocked_stream
+        expected_path = str(tmp_path / f"{RECORD_ID}.txt")
+
+        with patch.object(
+            client, "_save_response_to_file", autospec=True, return_value=expected_path
+        ) as mock_save:
+            result = client.download_office_action_text(RECORD_ID)
+
+        assert result == expected_path
+        mock_stream_request.assert_called_once_with("GET", TEXT_ENDPOINT)
+        mock_save.assert_called_once_with(
+            mock_stream_request.return_value,
+            None,
+            f"{RECORD_ID}.txt",
+            False,
+        )
+
+    def test_download_custom_file_name_destination_and_overwrite_pass_through(
+        self,
+        client_with_mocked_stream: tuple[OASearchClient, MagicMock],
+        tmp_path: Any,
+    ) -> None:
+        client, mock_stream_request = client_with_mocked_stream
+        expected_path = str(tmp_path / "ctnf_2016-03-01.txt")
+
+        with patch.object(
+            client, "_save_response_to_file", autospec=True, return_value=expected_path
+        ) as mock_save:
+            result = client.download_office_action_text(
+                RECORD_ID,
+                destination=str(tmp_path),
+                file_name="ctnf_2016-03-01.txt",
+                overwrite=True,
+            )
+
+        assert result == expected_path
+        mock_save.assert_called_once_with(
+            mock_stream_request.return_value,
+            str(tmp_path),
+            "ctnf_2016-03-01.txt",
+            True,
+        )
+
+    @pytest.mark.parametrize("blank", ["", "  "])
+    def test_download_blank_identifier_raises(
+        self,
+        client_with_mocked_stream: tuple[OASearchClient, MagicMock],
+        blank: str,
+    ) -> None:
+        client, mock_stream_request = client_with_mocked_stream
+
+        with (
+            patch.object(client, "_get_text", autospec=True) as mock_get_text,
+            pytest.raises(
+                ValueError, match="office_action_record_identifier must not be blank."
+            ),
+        ):
+            client.download_office_action_text(blank)
+
+        mock_stream_request.assert_not_called()
+        mock_get_text.assert_not_called()
+
+    def test_download_saves_raw_bytes_under_identifier_name(
+        self, client: OASearchClient, tmp_path: Any
+    ) -> None:
+        """Test the saved file ignores the Content-Disposition name and keeps the bytes."""
+        body = "Applicant’s remarks §\n“quoted”".encode()
+        response = requests.Response()
+        response.status_code = 200
+        response.headers["Content-Type"] = "text/plain"
+        response.headers["Content-Disposition"] = (
+            'attachment;filename="results-2026-11-18T22-04-38.text/plain"'
+        )
+        response.raw = io.BytesIO(body)
+
+        with patch.object(
+            client, "_execute_request", autospec=True, return_value=response
+        ) as mock_execute:
+            result = client.download_office_action_text(
+                RECORD_ID, destination=str(tmp_path)
+            )
+
+        mock_execute.assert_called_once_with(
+            method="GET",
+            url=f"{client.base_url}/{TEXT_ENDPOINT}",
+            params=None,
+            json_data=None,
+            stream=True,
+        )
+        expected_path = tmp_path / f"{RECORD_ID}.txt"
+        assert result == str(expected_path)
+        assert expected_path.read_bytes() == body
+        assert [p.name for p in tmp_path.iterdir()] == [f"{RECORD_ID}.txt"]

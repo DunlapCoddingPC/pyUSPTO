@@ -114,6 +114,21 @@ class OASearchClient(BaseUSPTOClient[OASearchResponse]):
             )
         return record
 
+    @staticmethod
+    def _require_record_identifier(office_action_record_identifier: str) -> None:
+        """Raise ValueError if the office action record identifier is blank.
+
+        A blank identifier makes the API return an arbitrary application.
+
+        Args:
+            office_action_record_identifier: The identifier to check.
+
+        Raises:
+            ValueError: If the identifier is empty or whitespace only.
+        """
+        if not office_action_record_identifier.strip():
+            raise ValueError("office_action_record_identifier must not be blank.")
+
     def _search_query(
         self,
         *,
@@ -337,8 +352,7 @@ class OASearchClient(BaseUSPTOClient[OASearchResponse]):
             >>> print(record.application_number_text, record.document_code)
             14339556 CTNF
         """
-        if not office_action_record_identifier.strip():
-            raise ValueError("office_action_record_identifier must not be blank.")
+        self._require_record_identifier(office_action_record_identifier)
 
         endpoint = self.ENDPOINTS["get_record_by_id"].format(
             officeActionRecordIdentifier=self._quote_path_value(
@@ -547,6 +561,98 @@ class OASearchClient(BaseUSPTOClient[OASearchResponse]):
 
         # Return the streaming response for manual handling
         return result
+
+    def get_office_action_text(
+        self,
+        office_action_record_identifier: str,
+    ) -> str:
+        """Return the full text of an office action.
+
+        The search returns only the first 500 characters of each office action
+        in ``office_action_text``. The method returns the whole office action.
+
+        Args:
+            office_action_record_identifier: The unique identifier for the office
+                action record (32 hexadecimal characters).
+
+        Returns:
+            str: The full text of the office action.
+
+        Raises:
+            ValueError: If office_action_record_identifier is empty or blank.
+            USPTOApiNotFoundError: If the API has no record with the identifier.
+                The API answers an unknown identifier with HTTP 404.
+
+        Examples:
+            >>> text = client.get_office_action_text("00efb6cc483ed71b9cc1e9ca73880ae9")
+            >>> print(text.splitlines()[1])
+            DETAILED ACTION
+        """
+        self._require_record_identifier(office_action_record_identifier)
+
+        endpoint = self.ENDPOINTS["office_action_text"].format(
+            officeActionRecordIdentifier=self._quote_path_value(
+                office_action_record_identifier
+            )
+        )
+        return self._get_text("GET", endpoint)
+
+    def download_office_action_text(
+        self,
+        office_action_record_identifier: str,
+        destination: str | None = None,
+        file_name: str | None = None,
+        overwrite: bool = False,
+    ) -> str:
+        """Save the full text of an office action to a file.
+
+        The search returns only the first 500 characters of each office action
+        in ``office_action_text``. The file holds the whole office action as the
+        raw UTF-8 bytes that the API sends. The method decodes nothing.
+
+        The API names the download with a Content-Disposition name that ends in
+        ``.text/plain``. The method ignores that name and saves the file as
+        ``<office_action_record_identifier>.txt`` unless ``file_name`` is given.
+
+        Args:
+            office_action_record_identifier: The unique identifier for the office
+                action record (32 hexadecimal characters).
+            destination: Directory to save the file in. If None, the method saves
+                the file in the current working directory.
+            file_name: Optional file name. Defaults to
+                ``<office_action_record_identifier>.txt``.
+            overwrite: Whether to overwrite an existing file. Default False.
+
+        Returns:
+            str: The path of the saved file.
+
+        Raises:
+            ValueError: If office_action_record_identifier is empty or blank.
+            USPTOApiNotFoundError: If the API has no record with the identifier.
+                The API answers an unknown identifier with HTTP 404.
+            FileExistsError: If the file exists and overwrite=False.
+
+        Examples:
+            >>> file_path = client.download_office_action_text(
+            ...     "00efb6cc483ed71b9cc1e9ca73880ae9",
+            ...     destination="./office_actions",
+            ... )
+            >>> print(f"Saved to: {file_path}")
+        """
+        self._require_record_identifier(office_action_record_identifier)
+
+        endpoint = self.ENDPOINTS["office_action_text"].format(
+            officeActionRecordIdentifier=self._quote_path_value(
+                office_action_record_identifier
+            )
+        )
+        response = self._stream_request("GET", endpoint)
+        return self._save_response_to_file(
+            response,
+            destination,
+            file_name or f"{office_action_record_identifier}.txt",
+            overwrite,
+        )
 
     def paginate(
         self, post_body: dict[str, Any] | None = None, **kwargs: Any
