@@ -1253,6 +1253,144 @@ class TestBaseUSPTOClient:
             )
 
 
+class TestGetText:
+    """Tests for the _get_text method."""
+
+    @pytest.fixture
+    def client(self, uspto_config: USPTOConfig) -> BaseUSPTOClient[Any]:
+        """Provides a base client for the _get_text tests."""
+        return BaseUSPTOClient(base_url="https://api.test.com", config=uspto_config)
+
+    @staticmethod
+    def _response(body: bytes, content_type: str | None) -> requests.Response:
+        """Build a response the way the requests adapter does.
+
+        The adapter sets encoding from the Content-Type header, which yields
+        ISO-8859-1 for a text/* type that names no charset.
+        """
+        response = requests.Response()
+        response.status_code = 200
+        response._content = body
+        if content_type is not None:
+            response.headers["Content-Type"] = content_type
+        response.encoding = requests.utils.get_encoding_from_headers(response.headers)
+        return response
+
+    def test_no_charset_decodes_utf_8(self, client: BaseUSPTOClient[Any]) -> None:
+        """Test UTF-8 bytes decode correctly when the header names no charset."""
+        response = self._response("Applicant’s remarks §".encode(), "text/plain")
+        assert response.encoding == "ISO-8859-1"
+
+        with patch.object(
+            client, "_execute_request", autospec=True, return_value=response
+        ):
+            result = client._get_text("GET", "test")
+
+        assert result == "Applicant’s remarks §"
+
+    def test_declared_charset_is_honored(self, client: BaseUSPTOClient[Any]) -> None:
+        """Test a charset the header names decodes the body."""
+        response = self._response(
+            "café".encode("iso-8859-1"), "text/plain; charset=iso-8859-1"
+        )
+        assert response.encoding == "iso-8859-1"
+
+        with patch.object(
+            client, "_execute_request", autospec=True, return_value=response
+        ):
+            result = client._get_text("GET", "test")
+
+        assert result == "café"
+
+    def test_invalid_bytes_become_replacement_character(
+        self, client: BaseUSPTOClient[Any]
+    ) -> None:
+        """Test bytes that do not decode become U+FFFD and raise nothing."""
+        response = self._response(b"ok \xff", "text/plain")
+
+        with patch.object(
+            client, "_execute_request", autospec=True, return_value=response
+        ):
+            result = client._get_text("GET", "test")
+
+        assert result == "ok �"
+
+    def test_unknown_charset_falls_back_to_utf_8(
+        self, client: BaseUSPTOClient[Any]
+    ) -> None:
+        """Test a charset Python does not know decodes as UTF-8."""
+        response = self._response("café".encode(), "text/plain; charset=not-a-charset")
+        assert response.encoding == "not-a-charset"
+
+        with patch.object(
+            client, "_execute_request", autospec=True, return_value=response
+        ):
+            result = client._get_text("GET", "test")
+
+        assert result == "café"
+
+    def test_passes_request_arguments_to_execute_request(
+        self, client: BaseUSPTOClient[Any]
+    ) -> None:
+        """Test _execute_request gets the built URL, method, params, and json_data."""
+        response = self._response(b"ok", "text/plain")
+
+        with patch.object(
+            client, "_execute_request", autospec=True, return_value=response
+        ) as mock_execute:
+            client._get_text(
+                "POST",
+                "test/path",
+                params={"a": 1},
+                json_data={"b": 2},
+            )
+
+        mock_execute.assert_called_once_with(
+            method="POST",
+            url="https://api.test.com/test/path",
+            params={"a": 1},
+            json_data={"b": 2},
+        )
+
+    def test_custom_url_overrides_endpoint(self, client: BaseUSPTOClient[Any]) -> None:
+        """Test custom_url replaces the endpoint and the base URL."""
+        response = self._response(b"ok", "text/plain")
+
+        with patch.object(
+            client, "_execute_request", autospec=True, return_value=response
+        ) as mock_execute:
+            client._get_text(
+                "GET", "test/path", custom_url="https://other.test.com/full.txt"
+            )
+
+        mock_execute.assert_called_once_with(
+            method="GET",
+            url="https://other.test.com/full.txt",
+            params=None,
+            json_data=None,
+        )
+
+    def test_custom_base_url_replaces_base_url(
+        self, client: BaseUSPTOClient[Any]
+    ) -> None:
+        """Test custom_base_url replaces the client base URL."""
+        response = self._response(b"ok", "text/plain")
+
+        with patch.object(
+            client, "_execute_request", autospec=True, return_value=response
+        ) as mock_execute:
+            client._get_text(
+                "GET", "test/path", custom_base_url="https://other.test.com"
+            )
+
+        mock_execute.assert_called_once_with(
+            method="GET",
+            url="https://other.test.com/test/path",
+            params=None,
+            json_data=None,
+        )
+
+
 class TestPaginateSolrResults:
     """Tests for paginate_solr_results method (start/rows style)."""
 
