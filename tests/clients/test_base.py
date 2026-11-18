@@ -1506,6 +1506,131 @@ class TestPaginateSolrResults:
         assert received_bodies[0]["pagination"] == {"rows": 10}
 
 
+class TestWithTiebreakSort:
+    """Tests for the _with_tiebreak_sort pagination helper."""
+
+    @pytest.fixture
+    def client(self, uspto_config: USPTOConfig) -> BaseUSPTOClient[Any]:
+        """Provides a base client for the helper tests."""
+        return BaseUSPTOClient(base_url="https://api.test.com", config=uspto_config)
+
+    def test_post_body_without_sort_gets_tiebreak(
+        self, client: BaseUSPTOClient[Any]
+    ) -> None:
+        """A POST body with no sort gets an ascending sort on the field."""
+        post_body, kwargs = client._with_tiebreak_sort("recordId", {"q": "test"}, {})
+
+        assert post_body == {
+            "q": "test",
+            "sort": [{"field": "recordId", "order": "asc"}],
+        }
+        assert kwargs == {}
+
+    def test_post_body_with_other_sort_appends_tiebreak(
+        self, client: BaseUSPTOClient[Any]
+    ) -> None:
+        """A POST body sorting on another field keeps it first."""
+        body: dict[str, Any] = {"sort": [{"field": "decisionDate", "order": "desc"}]}
+
+        post_body, _ = client._with_tiebreak_sort("recordId", body, {})
+
+        assert post_body is not None
+        assert post_body["sort"] == [
+            {"field": "decisionDate", "order": "desc"},
+            {"field": "recordId", "order": "asc"},
+        ]
+
+    def test_post_body_already_sorting_on_field_is_unchanged(
+        self, client: BaseUSPTOClient[Any]
+    ) -> None:
+        """A POST body whose sort names the field keeps its sort and order."""
+        body: dict[str, Any] = {
+            "sort": [
+                {"field": "decisionDate", "order": "desc"},
+                {"field": "recordId", "order": "desc"},
+            ]
+        }
+
+        post_body, _ = client._with_tiebreak_sort("recordId", body, {})
+
+        assert post_body == body
+
+    def test_get_without_sort_gets_tiebreak(self, client: BaseUSPTOClient[Any]) -> None:
+        """A GET call with no sort gets a one-item sort list."""
+        post_body, kwargs = client._with_tiebreak_sort("recordId", None, {"limit": 10})
+
+        assert post_body is None
+        assert kwargs == {"limit": 10, "sort": ["recordId asc"]}
+
+    def test_get_string_sort_becomes_list_with_tiebreak(
+        self, client: BaseUSPTOClient[Any]
+    ) -> None:
+        """A GET string sort becomes a list with the tiebreak appended last."""
+        _, kwargs = client._with_tiebreak_sort("recordId", None, {"sort": "x desc"})
+
+        assert kwargs["sort"] == ["x desc", "recordId asc"]
+
+    def test_get_list_already_naming_field_is_unchanged(
+        self, client: BaseUSPTOClient[Any]
+    ) -> None:
+        """A GET sort list naming the field keeps its order direction."""
+        _, kwargs = client._with_tiebreak_sort(
+            "recordId", None, {"sort": ["x asc", "recordId desc"]}
+        )
+
+        assert kwargs["sort"] == ["x asc", "recordId desc"]
+
+    def test_get_string_sort_already_naming_field_becomes_list(
+        self, client: BaseUSPTOClient[Any]
+    ) -> None:
+        """A GET string sort naming the field becomes a list without a second key."""
+        _, kwargs = client._with_tiebreak_sort(
+            "recordId", None, {"sort": "recordId desc"}
+        )
+
+        assert kwargs["sort"] == ["recordId desc"]
+
+    def test_post_body_kwargs_are_returned_unchanged(
+        self, client: BaseUSPTOClient[Any]
+    ) -> None:
+        """With a POST body, the GET kwargs carry no sort."""
+        _, kwargs = client._with_tiebreak_sort("recordId", {"q": "test"}, {"limit": 5})
+
+        assert kwargs == {"limit": 5}
+
+    def test_post_body_and_its_sort_list_are_not_modified(
+        self, client: BaseUSPTOClient[Any]
+    ) -> None:
+        """The caller's POST body and its sort list keep their original contents."""
+        sort_list: list[dict[str, Any]] = [{"field": "decisionDate", "order": "desc"}]
+        body: dict[str, Any] = {"q": "test", "sort": sort_list}
+
+        post_body, _ = client._with_tiebreak_sort("recordId", body, {})
+
+        assert post_body is not body
+        assert body == {
+            "q": "test",
+            "sort": [{"field": "decisionDate", "order": "desc"}],
+        }
+        assert body["sort"] is sort_list
+        assert sort_list == [{"field": "decisionDate", "order": "desc"}]
+
+    def test_get_kwargs_and_sort_list_are_not_modified(
+        self, client: BaseUSPTOClient[Any]
+    ) -> None:
+        """The caller's kwargs dict and its sort list keep their original contents."""
+        sort_list = ["x desc"]
+        caller_kwargs: dict[str, Any] = {"sort": sort_list, "limit": 10}
+
+        _, kwargs = client._with_tiebreak_sort("recordId", None, caller_kwargs)
+
+        assert kwargs is not caller_kwargs
+        assert kwargs["sort"] == ["x desc", "recordId asc"]
+        assert caller_kwargs == {"sort": ["x desc"], "limit": 10}
+        assert caller_kwargs["sort"] is sort_list
+        assert sort_list == ["x desc"]
+
+
 class TestContentDispositionParsing:
     """Tests for Content-Disposition header parsing."""
 

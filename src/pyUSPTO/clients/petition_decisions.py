@@ -562,24 +562,9 @@ class PetitionDecisionsClient(BaseUSPTOClient[PetitionDecisionResponse]):
             ... ):
             ...     process_decision(decision)
         """
-        field = self.TIEBREAK_SORT_FIELD
-        if post_body is not None:
-            body_sort = post_body.get("sort") or []
-            if not any(key.get("field") == field for key in body_sort):
-                post_body = {
-                    **post_body,
-                    "sort": [*body_sort, {"field": field, "order": "asc"}],
-                }
-        else:
-            caller_sort = kwargs.get("sort")
-            sort_keys = (
-                [caller_sort]
-                if isinstance(caller_sort, str)
-                else list(caller_sort or [])
-            )
-            if not any(key.split(" ", 1)[0] == field for key in sort_keys):
-                sort_keys.append(f"{field} asc")
-            kwargs["sort"] = sort_keys
+        post_body, kwargs = self._with_tiebreak_sort(
+            self.TIEBREAK_SORT_FIELD, post_body, kwargs
+        )
         return self.paginate_results(
             method_name="search_decisions",
             response_container_attr="petition_decision_data_bag",
