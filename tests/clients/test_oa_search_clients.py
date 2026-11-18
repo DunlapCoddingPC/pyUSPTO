@@ -1,7 +1,8 @@
 """Tests for the OASearchClient in pyUSPTO.clients.oa_search.
 
 This module tests OASearchClient initialization, search, lookup by record
-identifier, search result downloads, and pagination.
+identifier, reading and downloading the full office action text, search result
+downloads, and pagination.
 """
 
 import io
