@@ -217,6 +217,7 @@ class TestOASearchResponse:
         response = OASearchResponse.from_dict(
             {"count": 2, "officeActionDataBag": ["oops", 5, None, sample_record_dict]}
         )
+        assert response.count == 2
         assert len(response.office_action_data_bag) == 1
         assert response.office_action_data_bag[0].document_code == "CTNF"
 
@@ -243,7 +244,7 @@ class TestOASearchResponse:
         assert "facets" not in response.to_dict()
 
     def test_to_dict_roundtrip(self, sample_response_dict: dict[str, Any]) -> None:
-        """Test that to_dict reproduces the source envelope when it has no facets."""
+        """Test that to_dict reproduces the source envelope when the envelope has no facets."""
         response = OASearchResponse.from_dict(sample_response_dict)
         assert response.to_dict() == sample_response_dict
 

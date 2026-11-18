@@ -1691,7 +1691,12 @@ class TestWithTiebreakSort:
 
         post_body, _ = client._with_tiebreak_sort("recordId", body, {})
 
-        assert post_body == body
+        assert post_body == {
+            "sort": [
+                {"field": "decisionDate", "order": "desc"},
+                {"field": "recordId", "order": "desc"},
+            ]
+        }
 
     def test_get_without_sort_gets_tiebreak(self, client: BaseUSPTOClient[Any]) -> None:
         """A GET call with no sort gets a one-item sort list."""
