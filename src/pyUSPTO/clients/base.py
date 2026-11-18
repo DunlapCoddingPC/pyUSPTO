@@ -570,6 +570,54 @@ class BaseUSPTOClient(Generic[T]):
 
             offset += limit
 
+    def _with_tiebreak_sort(
+        self,
+        field: str,
+        post_body: dict[str, Any] | None,
+        kwargs: dict[str, Any],
+    ) -> tuple[dict[str, Any] | None, dict[str, Any]]:
+        """Append an ascending sort on a unique field so offset pagination is stable.
+
+        The API orders records that tie on the caller's sort differently on each
+        request, so offset pages can repeat and skip records. An ascending sort on
+        a unique field, placed last, removes the ties. The sort is not appended
+        when the caller's sort already names the field. The caller's post_body,
+        kwargs, and sort lists are never modified.
+
+        Args:
+            field: Name of the unique field to sort on last.
+            post_body: POST body of a POST request, or None for a GET request.
+                The sort goes in ``post_body["sort"]`` as a list of
+                ``{"field": ..., "order": ...}`` dicts.
+            kwargs: Keyword arguments of a GET request. The sort goes in
+                ``kwargs["sort"]`` as a list of ``"<field> <order>"`` strings. A
+                string sort in kwargs becomes a list holding that string. The
+                kwargs are returned as passed when post_body is given.
+
+        Returns:
+            tuple[dict[str, Any] | None, dict[str, Any]]: The post_body and kwargs
+                to send. For a POST request, the returned post_body carries the
+                sort and the returned kwargs match the passed kwargs. For a GET
+                request, the returned post_body is None and the returned kwargs
+                carry the sort.
+        """
+        if post_body is not None:
+            body_sort = post_body.get("sort") or []
+            if any(key.get("field") == field for key in body_sort):
+                return post_body, kwargs
+            return (
+                {**post_body, "sort": [*body_sort, {"field": field, "order": "asc"}]},
+                kwargs,
+            )
+
+        caller_sort = kwargs.get("sort")
+        sort_keys = (
+            [caller_sort] if isinstance(caller_sort, str) else list(caller_sort or [])
+        )
+        if not any(key.split(" ", 1)[0] == field for key in sort_keys):
+            sort_keys.append(f"{field} asc")
+        return None, {**kwargs, "sort": sort_keys}
+
     def paginate_results(
         self,
         method_name: str,
