@@ -2,12 +2,15 @@
 
 This module provides a client for the USPTO Office Action Search API. The client
 searches the office actions of patent applications, retrieves one office action
-record by identifier, and paginates through search results.
+record by identifier, downloads search results as JSON or CSV, and paginates
+through search results.
 """
 
 import warnings
 from collections.abc import Iterator
 from typing import Any, ClassVar
+
+import requests
 
 from pyUSPTO.clients.base import BaseUSPTOClient
 from pyUSPTO.clients.query import (
@@ -19,15 +22,20 @@ from pyUSPTO.clients.query import (
     text,
 )
 from pyUSPTO.config import USPTOConfig
-from pyUSPTO.models.oa_search import OASearchRecord, OASearchResponse
+from pyUSPTO.models.oa_search import (
+    OASearchDownloadResponse,
+    OASearchRecord,
+    OASearchResponse,
+)
 from pyUSPTO.warnings import USPTODataMismatchWarning
 
 
 class OASearchClient(BaseUSPTOClient[OASearchResponse]):
     """Client for interacting with the USPTO Office Action Search API.
 
-    The client searches the office actions of patent applications and retrieves
-    a single office action record by identifier.
+    The client searches the office actions of patent applications, retrieves
+    a single office action record by identifier, and downloads search results
+    as JSON or CSV.
 
     Each office action record holds the first 500 characters of the office action
     text in ``office_action_text``, ending in " ...".
@@ -348,6 +356,197 @@ class OASearchClient(BaseUSPTOClient[OASearchResponse]):
             response_data=response_data,
             office_action_record_identifier_for_validation=office_action_record_identifier,
         )
+
+    def download_search_results(
+        self,
+        format: str = "json",
+        query: str | None = None,
+        sort: str | None = None,
+        offset: int | None = None,
+        limit: int | None = None,
+        fields: str | None = None,
+        filters: str | None = None,
+        range_filters: str | None = None,
+        # Convenience query parameters
+        application_number_q: str | list[str] | None = None,
+        patent_number_q: str | list[str] | None = None,
+        document_code_q: str | list[str] | None = None,
+        rejection_type_q: str | list[str] | None = None,
+        group_art_unit_number_q: int | str | list[int | str] | None = None,
+        invention_title_q: str | list[str] | None = None,
+        office_action_text_q: str | list[str] | None = None,
+        submission_date_from_q: str | None = None,
+        submission_date_to_q: str | None = None,
+        filing_date_from_q: str | None = None,
+        filing_date_to_q: str | None = None,
+        additional_query_params: dict[str, Any] | None = None,
+        # File save options (for CSV format)
+        file_name: str | None = None,
+        destination: str | None = None,
+        overwrite: bool = False,
+    ) -> OASearchDownloadResponse | requests.Response | str:
+        """Download office action search results in the specified format.
+
+        The download endpoint is designed for bulk downloads of search results.
+        The endpoint supports JSON and CSV formats and takes the same search
+        criteria as ``search``. The method sends a GET request.
+
+        Each record in the download holds only the office action record
+        identifier, application number, patent number, document code, document
+        code description, submission date, and group art unit number. The
+        download holds no office action text. The JSON response sends no
+        ``count``.
+
+        Each convenience filter takes one value or a list of values, and a
+        record matches if the record matches any of them. Values are matched
+        literally. A single word containing ``*`` or ``?`` is a wildcard
+        pattern. Put other search syntax (``OR``, ``AND``, ranges) in
+        ``query``. A code or identifier filter raises ``ValueError`` for a
+        value the filter cannot read, before any request is sent.
+
+        Args:
+            format: Download format, either "json" or "csv". Defaults to "json".
+            query: Direct query string in USPTO search syntax. The query takes
+                precedence over the convenience filters.
+            sort: Sort as "field order", e.g. "submissionDate asc".
+            offset: Number of records to skip (pagination).
+            limit: Maximum number of records to return.
+            fields: Specific fields to return, comma-separated, e.g.
+                "officeActionRecordIdentifier,submissionDate".
+            filters: Filter as "field value" (a space, not a colon), e.g.
+                "documentCode CTNF".
+            range_filters: Range filter as "field from:to", e.g.
+                "submissionDate 2016-01-01:2016-12-31". The method sends the
+                value as the ``rangeFilters`` parameter.
+            application_number_q: Filter by application number.
+                Any common form matches (``14/339,556``, ``14339556``).
+            patent_number_q: Filter by patent number.
+            document_code_q: Filter by office action document code ("CTNF" for a
+                non-final rejection, "CTFR" for a final rejection).
+            rejection_type_q: Filter by rejection type. The values are "101",
+                "102", "103", "112", "DoublePatent", and "Other".
+            group_art_unit_number_q: Filter by group art unit number.
+            invention_title_q: Filter by invention title.
+            office_action_text_q: Filter by words in the office action text. The
+                search covers the full text.
+            submission_date_from_q: Filter office actions submitted from this date
+                (YYYY-MM-DD).
+            submission_date_to_q: Filter office actions submitted to this date
+                (YYYY-MM-DD).
+            filing_date_from_q: Filter applications filed from this date
+                (YYYY-MM-DD).
+            filing_date_to_q: Filter applications filed to this date (YYYY-MM-DD).
+            additional_query_params: Additional custom query parameters.
+            file_name: Optional file name for CSV downloads. Defaults to
+                "oa_search_results.csv". The method ignores file_name for JSON.
+            destination: Optional directory path to save the CSV file. If None,
+                the method returns the streaming Response. The method ignores
+                destination for JSON.
+            overwrite: Whether to overwrite an existing file. Default False.
+
+        Returns:
+            Union[OASearchDownloadResponse, requests.Response, str]:
+                - If format="json": Returns OASearchDownloadResponse
+                - If format="csv" and destination is None: Returns streaming Response
+                - If format="csv" and destination is set: Returns str path to saved file
+
+        Raises:
+            FileExistsError: If the CSV file exists and overwrite=False.
+            ValueError: If a convenience filter value cannot be read.
+
+        Examples:
+            # Download a page of the office actions of an application as JSON
+            >>> download = client.download_search_results(
+            ...     format="json",
+            ...     application_number_q="14339556",
+            ...     sort="submissionDate asc",
+            ...     fields="officeActionRecordIdentifier,submissionDate",
+            ...     offset=2,
+            ...     limit=2,
+            ... )
+            >>> for record in download.office_actions_data:
+            ...     print(record.office_action_record_identifier, record.submission_date)
+            799b98a860389790937e166b85e57754 2015-06-09
+            2252dbb184af7fa841c96b43f5317b96 2015-11-06
+
+            # Download CSV and save to file
+            >>> file_path = client.download_search_results(
+            ...     format="csv",
+            ...     application_number_q="14339556",
+            ...     destination="./downloads",
+            ... )
+            >>> print(f"Saved to: {file_path}")
+
+            # Download CSV as streaming response (advanced usage)
+            >>> response = client.download_search_results(
+            ...     format="csv", application_number_q="14339556"
+            ... )
+            >>> with open("oa_search_results.csv", "wb") as f:
+            ...     for chunk in response.iter_content(chunk_size=8192):
+            ...         f.write(chunk)
+        """
+        endpoint = self.ENDPOINTS["download_search_results"]
+
+        params: dict[str, Any] = {"format": format}
+        final_q = query
+
+        if final_q is None:
+            final_q = self._search_query(
+                application_number_q=application_number_q,
+                patent_number_q=patent_number_q,
+                document_code_q=document_code_q,
+                rejection_type_q=rejection_type_q,
+                group_art_unit_number_q=group_art_unit_number_q,
+                invention_title_q=invention_title_q,
+                office_action_text_q=office_action_text_q,
+                submission_date_from_q=submission_date_from_q,
+                submission_date_to_q=submission_date_to_q,
+                filing_date_from_q=filing_date_from_q,
+                filing_date_to_q=filing_date_to_q,
+            )
+
+        # Add parameters
+        if final_q is not None:
+            params["q"] = final_q
+        if sort is not None:
+            params["sort"] = sort
+        if offset is not None:
+            params["offset"] = offset
+        if limit is not None:
+            params["limit"] = limit
+        if fields is not None:
+            params["fields"] = fields
+        if filters is not None:
+            params["filters"] = filters
+        if range_filters is not None:
+            params["rangeFilters"] = range_filters
+
+        if additional_query_params:
+            params.update(additional_query_params)
+
+        if format.lower() == "json":
+            # For JSON, parse the response
+            return self._get_model(
+                method="GET",
+                endpoint=endpoint,
+                response_class=OASearchDownloadResponse,
+                params=params,
+            )
+
+        # For CSV or other formats, get the streaming response
+        result = self._stream_request(method="GET", endpoint=endpoint, params=params)
+
+        if destination is not None:
+            # Save to file using the base class helper
+            return self._save_response_to_file(
+                response=result,
+                destination=destination,
+                file_name=file_name or "oa_search_results.csv",
+                overwrite=overwrite,
+            )
+
+        # Return the streaming response for manual handling
+        return result
 
     def paginate(
         self, post_body: dict[str, Any] | None = None, **kwargs: Any
