@@ -8,8 +8,8 @@ Clients
    enriched_citations
    oa_actions
    oa_citations
-   oa_search
    oa_rejections
+   oa_search
    patent_data
    petition_decisions
    ptab_appeals

@@ -2,8 +2,8 @@
 
 This module provides a client for the USPTO Office Action Search API. The client
 searches the office actions of patent applications, retrieves one office action
-record by identifier, downloads search results as JSON or CSV, and paginates
-through search results.
+record by identifier, reads or downloads the full office action text, downloads
+search results as JSON or CSV, and paginates through search results.
 """
 
 import warnings
@@ -34,8 +34,8 @@ class OASearchClient(BaseUSPTOClient[OASearchResponse]):
     """Client for interacting with the USPTO Office Action Search API.
 
     The client searches the office actions of patent applications, retrieves
-    a single office action record by identifier, and downloads search results
-    as JSON or CSV.
+    a single office action record by identifier, reads or downloads the full
+    office action text, and downloads search results as JSON or CSV.
 
     Each office action record holds the first 500 characters of the office action
     text in ``office_action_text``, ending in " ...".
@@ -410,8 +410,8 @@ class OASearchClient(BaseUSPTOClient[OASearchResponse]):
         """Download office action search results in the specified format.
 
         The download endpoint is designed for bulk downloads of search results.
-        The endpoint supports JSON and CSV formats and takes the same search
-        criteria as ``search``. The method sends a GET request.
+        The endpoint supports JSON and CSV formats and takes the same query
+        and convenience filters as ``search``. The method sends a GET request.
 
         Each record in the download holds only the office action record
         identifier, application number, patent number, document code, document

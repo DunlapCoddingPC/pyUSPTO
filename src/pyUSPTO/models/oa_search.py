@@ -151,7 +151,7 @@ class OASearchResponse:
     set, the facets remain available in ``raw_data``.
 
     Attributes:
-        count: The number of office action records returned in the response.
+        count: Total number of office action records matching the query.
         request_identifier: A unique identifier for the API request.
         office_action_data_bag: List of office action records.
         raw_data: Optional raw JSON data from the API response (for debugging).
