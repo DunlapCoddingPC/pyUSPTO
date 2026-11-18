@@ -53,6 +53,8 @@ pyUSPTO provides the following clients:
      - Search rejection-level data from Office Actions, including rejection type, claims, and examiner metadata.
    * - :class:`~pyUSPTO.OACitationsClient`
      - Search citation data from Office Actions derived from Form PTO-892, Form PTO-1449, and Office Action text.
+   * - :class:`~pyUSPTO.OASearchClient`
+     - Search the office actions of patent applications, retrieve an office action record by identifier, read or download the full office action text, and download search results as JSON or CSV.
 
 Requirements
 ------------

@@ -12,6 +12,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - A Convenience Methods page in the documentation, covering `get_patent`, `get_publication`, `get_pct`, `get_IFW_metadata`, `get_IFW`, and `get_firm_portfolio`.
 - `search_applications` takes `docket_number_q`, one docket number or a list. A single word with `*` or `?` is a wildcard pattern; a value with whitespace or a special character is quoted and matches exactly.
 - `get_firm_portfolio` takes `docket_number`, one docket number or a list, matched as in `search_applications(docket_number_q=...)`.
+- `OASearchClient` for the Office Action Search API: `search`, `paginate`, `get_record_by_id`, `download_search_results` (JSON or CSV), `get_office_action_text`, and `download_office_action_text`. Search results hold the first 500 characters of each office action; the text methods return the whole office action. `USPTOConfig` takes `oa_search_base_url` (environment variable `USPTO_OA_SEARCH_BASE_URL`).
 
 ### Changed
 
@@ -24,6 +25,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `patent_data_example.py` adds an example that filters by docket number, and `ifw_example.py` adds an example of the `ValueError` for more than one identifier.
 - `patent_data_example.py` reads the Customer Numbers for its portfolio and docket examples from patents 10000000 and 11000000 at run time instead of naming them. `ifw_example.py` and the Convenience Methods page download the 17-document file wrapper of `PCT/US2023/067020` instead of the 184-document file wrapper of `14412875`. The `get_firm_portfolio` integration tests use Customer Numbers 18510 and 72822 and their docket numbers.
 - `get_IFW_metadata` and `get_IFW` raise `ValueError` when more than one identifier is passed. Before, the method used only the first identifier (application number, patent number, publication number, PCT application number, PCT publication number, in that order) and ignored the rest, even when the first found nothing.
+- `PetitionDecisionsClient.paginate_decisions` builds its tiebreak sort with a helper shared with `OASearchClient.paginate`. Behavior is unchanged.
 
 ### Fixed
 
