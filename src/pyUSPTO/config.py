@@ -41,6 +41,9 @@ def _env_values() -> dict[str, Any]:
         "oa_citations_base_url": os.environ.get(
             "USPTO_OA_CITATIONS_BASE_URL", DEFAULT_BASE_URL
         ),
+        "oa_search_base_url": os.environ.get(
+            "USPTO_OA_SEARCH_BASE_URL", DEFAULT_BASE_URL
+        ),
         "http_config": HTTPConfig.from_env(),
     }
 
@@ -63,6 +66,7 @@ class USPTOConfig:
         oa_actions_base_url: str | None = None,
         oa_rejections_base_url: str | None = None,
         oa_citations_base_url: str | None = None,
+        oa_search_base_url: str | None = None,
         http_config: HTTPConfig | None = None,
         include_raw_data: bool = False,
     ):
@@ -81,6 +85,7 @@ class USPTOConfig:
             oa_actions_base_url: Base URL for the Office Action Text Retrieval API
             oa_rejections_base_url: Base URL for the Office Action Rejections API
             oa_citations_base_url: Base URL for the Office Action Citations API
+            oa_search_base_url: Base URL for the Office Action Search API
             http_config: Optional HTTPConfig for request handling (uses defaults if None)
             include_raw_data: If True, store raw JSON in response objects for debugging (default: False)
         """
@@ -118,6 +123,9 @@ class USPTOConfig:
             oa_citations_base_url
             if oa_citations_base_url
             else env["oa_citations_base_url"]
+        )
+        self.oa_search_base_url = (
+            oa_search_base_url if oa_search_base_url else env["oa_search_base_url"]
         )
 
         self.http_config = http_config if http_config else env["http_config"]
