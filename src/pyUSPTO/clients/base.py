@@ -430,6 +430,47 @@ class BaseUSPTOClient(Generic[T]):
         )
         return self._parse_json_response(response, url)
 
+    def _get_text(
+        self,
+        method: str,
+        endpoint: str,
+        params: dict[str, Any] | None = None,
+        json_data: dict[str, Any] | None = None,
+        custom_url: str | None = None,
+        custom_base_url: str | None = None,
+    ) -> str:
+        """Make an HTTP request and return the response body as text.
+
+        Decodes with the charset the Content-Type header names. When the header
+        names none, decodes as UTF-8; requests would otherwise assume ISO-8859-1
+        for text/* responses. Bytes that do not decode become U+FFFD.
+
+        Args:
+            method: HTTP method (GET or POST only)
+            endpoint: API endpoint path (without base URL)
+            params: Optional query parameters
+            json_data: Optional JSON body for POST requests
+            custom_url: Optional full custom URL (overrides endpoint and base URL)
+            custom_base_url: Optional custom base URL instead of self.base_url
+
+        Returns:
+            The response body decoded as a string. A charset that Python does
+            not know falls back to UTF-8.
+        """
+        url = self._build_url(
+            endpoint, custom_url=custom_url, custom_base_url=custom_base_url
+        )
+        response = self._execute_request(
+            method=method, url=url, params=params, json_data=json_data
+        )
+        encoding = "utf-8"
+        if "charset=" in response.headers.get("Content-Type", "").lower():
+            encoding = response.encoding or encoding
+        try:
+            return response.content.decode(encoding, errors="replace")
+        except LookupError:
+            return response.content.decode("utf-8", errors="replace")
+
     def _paginate_core(
         self,
         method_name: str,
