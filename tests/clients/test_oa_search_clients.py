@@ -5,6 +5,7 @@ identifier, search result downloads, and pagination.
 """
 
 import io
+import warnings
 from collections.abc import Iterator
 from datetime import date
 from typing import Any
@@ -505,6 +506,27 @@ class TestGetRecordById:
 
         assert result is record
 
+    def test_surrounding_whitespace_is_stripped(
+        self,
+        client_with_mocked_request: tuple[OASearchClient, MagicMock],
+        response_with_record: OASearchResponse,
+        record: OASearchRecord,
+    ) -> None:
+        client, mock_get_model = client_with_mocked_request
+        mock_get_model.return_value = response_with_record
+
+        with warnings.catch_warnings():
+            warnings.simplefilter("error", USPTODataMismatchWarning)
+            result = client.get_record_by_id(f" {RECORD_ID}\n")
+
+        assert result is record
+        mock_get_model.assert_called_once_with(
+            method="GET",
+            endpoint=f"api/v1/patent/office-action/{RECORD_ID}",
+            response_class=OASearchResponse,
+            params=None,
+        )
+
     @pytest.mark.parametrize("blank", ["", "  "])
     def test_blank_identifier_raises(
         self,
@@ -943,6 +965,16 @@ class TestOfficeActionText:
             "/download/officeActionText",
         )
 
+    def test_get_text_surrounding_whitespace_is_stripped(
+        self,
+        client_with_mocked_text: tuple[OASearchClient, MagicMock],
+    ) -> None:
+        client, mock_get_text = client_with_mocked_text
+
+        client.get_office_action_text(f" {RECORD_ID}\n")
+
+        mock_get_text.assert_called_once_with("GET", TEXT_ENDPOINT)
+
     @pytest.mark.parametrize("blank", ["", "  "])
     def test_get_text_blank_identifier_raises(
         self,
@@ -972,6 +1004,27 @@ class TestOfficeActionText:
             result = client.download_office_action_text(RECORD_ID)
 
         assert result == expected_path
+        mock_stream_request.assert_called_once_with("GET", TEXT_ENDPOINT)
+        mock_save.assert_called_once_with(
+            mock_stream_request.return_value,
+            None,
+            f"{RECORD_ID}.txt",
+            False,
+        )
+
+    def test_download_surrounding_whitespace_is_stripped(
+        self,
+        client_with_mocked_stream: tuple[OASearchClient, MagicMock],
+        tmp_path: Any,
+    ) -> None:
+        client, mock_stream_request = client_with_mocked_stream
+        expected_path = str(tmp_path / f"{RECORD_ID}.txt")
+
+        with patch.object(
+            client, "_save_response_to_file", autospec=True, return_value=expected_path
+        ) as mock_save:
+            client.download_office_action_text(f" {RECORD_ID}\n")
+
         mock_stream_request.assert_called_once_with("GET", TEXT_ENDPOINT)
         mock_save.assert_called_once_with(
             mock_stream_request.return_value,

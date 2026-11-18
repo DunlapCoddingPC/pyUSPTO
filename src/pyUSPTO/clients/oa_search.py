@@ -115,19 +115,27 @@ class OASearchClient(BaseUSPTOClient[OASearchResponse]):
         return record
 
     @staticmethod
-    def _require_record_identifier(office_action_record_identifier: str) -> None:
-        """Raise ValueError if the office action record identifier is blank.
+    def _require_record_identifier(office_action_record_identifier: str) -> str:
+        """Return the office action record identifier without surrounding whitespace.
 
-        A blank identifier makes the API return an arbitrary application.
+        A blank identifier makes the API return an arbitrary application, so the
+        helper raises before any request is sent. Surrounding whitespace would be
+        percent-encoded into the URL and turn a real record into an HTTP 404, so
+        the helper strips the identifier and the caller uses the stripped value.
 
         Args:
             office_action_record_identifier: The identifier to check.
 
+        Returns:
+            str: The identifier with surrounding whitespace removed.
+
         Raises:
             ValueError: If the identifier is empty or whitespace only.
         """
-        if not office_action_record_identifier.strip():
+        stripped_identifier = office_action_record_identifier.strip()
+        if not stripped_identifier:
             raise ValueError("office_action_record_identifier must not be blank.")
+        return stripped_identifier
 
     def _search_query(
         self,
@@ -352,12 +360,12 @@ class OASearchClient(BaseUSPTOClient[OASearchResponse]):
             >>> print(record.application_number_text, record.document_code)
             14339556 CTNF
         """
-        self._require_record_identifier(office_action_record_identifier)
+        record_identifier = self._require_record_identifier(
+            office_action_record_identifier
+        )
 
         endpoint = self.ENDPOINTS["get_record_by_id"].format(
-            officeActionRecordIdentifier=self._quote_path_value(
-                office_action_record_identifier
-            )
+            officeActionRecordIdentifier=self._quote_path_value(record_identifier)
         )
 
         response_data = self._get_model(
@@ -368,7 +376,7 @@ class OASearchClient(BaseUSPTOClient[OASearchResponse]):
         )
         return self._get_record_from_response(
             response_data=response_data,
-            office_action_record_identifier_for_validation=office_action_record_identifier,
+            office_action_record_identifier_for_validation=record_identifier,
         )
 
     def download_search_results(
@@ -588,12 +596,12 @@ class OASearchClient(BaseUSPTOClient[OASearchResponse]):
             >>> print(text.splitlines()[1])
             DETAILED ACTION
         """
-        self._require_record_identifier(office_action_record_identifier)
+        record_identifier = self._require_record_identifier(
+            office_action_record_identifier
+        )
 
         endpoint = self.ENDPOINTS["office_action_text"].format(
-            officeActionRecordIdentifier=self._quote_path_value(
-                office_action_record_identifier
-            )
+            officeActionRecordIdentifier=self._quote_path_value(record_identifier)
         )
         return self._get_text("GET", endpoint)
 
@@ -639,18 +647,18 @@ class OASearchClient(BaseUSPTOClient[OASearchResponse]):
             ... )
             >>> print(f"Saved to: {file_path}")
         """
-        self._require_record_identifier(office_action_record_identifier)
+        record_identifier = self._require_record_identifier(
+            office_action_record_identifier
+        )
 
         endpoint = self.ENDPOINTS["office_action_text"].format(
-            officeActionRecordIdentifier=self._quote_path_value(
-                office_action_record_identifier
-            )
+            officeActionRecordIdentifier=self._quote_path_value(record_identifier)
         )
         response = self._stream_request("GET", endpoint)
         return self._save_response_to_file(
             response,
             destination,
-            file_name or f"{office_action_record_identifier}.txt",
+            file_name or f"{record_identifier}.txt",
             overwrite,
         )
 
