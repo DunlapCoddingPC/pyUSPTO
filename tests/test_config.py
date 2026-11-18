@@ -20,6 +20,7 @@ class TestUSPTOConfig:
         assert config.oa_actions_base_url == "https://api.uspto.gov"
         assert config.oa_rejections_base_url == "https://api.uspto.gov"
         assert config.oa_citations_base_url == "https://api.uspto.gov"
+        assert config.oa_search_base_url == "https://api.uspto.gov"
         assert config.http_config is not None
         assert isinstance(config.http_config, HTTPConfig)
 
@@ -72,6 +73,7 @@ class TestUSPTOConfig:
             oa_actions_base_url="https://oa.example.com",
             oa_rejections_base_url="https://rejections.example.com",
             oa_citations_base_url="https://oacitations.example.com",
+            oa_search_base_url="https://oasearch.example.com",
         )
         assert config.bulk_data_base_url == "https://bulk.example.com"
         assert config.patent_data_base_url == "https://patent.example.com"
@@ -99,6 +101,7 @@ class TestUSPTOConfig:
         monkeypatch.setenv(
             "USPTO_OA_CITATIONS_BASE_URL", "https://oacitations.example.com"
         )
+        monkeypatch.setenv("USPTO_OA_SEARCH_BASE_URL", "https://oasearch.example.com")
 
         config = USPTOConfig.from_env()
         assert config.bulk_data_base_url == "https://bulk.example.com"
@@ -108,6 +111,7 @@ class TestUSPTOConfig:
         assert config.oa_actions_base_url == "https://oa.example.com"
         assert config.oa_rejections_base_url == "https://rejections.example.com"
         assert config.oa_citations_base_url == "https://oacitations.example.com"
+        assert config.oa_search_base_url == "https://oasearch.example.com"
 
     def test_http_config_sharing(self):
         """Test HTTPConfig can be shared across multiple USPTOConfig instances"""
