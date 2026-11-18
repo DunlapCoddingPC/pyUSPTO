@@ -16,6 +16,7 @@ from pyUSPTO.clients.enriched_citations import EnrichedCitationsClient
 from pyUSPTO.clients.oa_actions import OAActionsClient
 from pyUSPTO.clients.oa_citations import OACitationsClient
 from pyUSPTO.clients.oa_rejections import OARejectionsClient
+from pyUSPTO.clients.oa_search import OASearchClient
 from pyUSPTO.clients.patent_data import FIELD_PRESETS, PatentDataClient
 from pyUSPTO.clients.petition_decisions import (
     FinalPetitionDecisionsClient,
@@ -64,6 +65,11 @@ from pyUSPTO.models.oa_rejections import (
     OARejectionsFieldsResponse,
     OARejectionsRecord,
     OARejectionsResponse,
+)
+from pyUSPTO.models.oa_search import (
+    OASearchDownloadResponse,
+    OASearchRecord,
+    OASearchResponse,
 )
 from pyUSPTO.models.patent_data import (
     ApplicationContinuityData,
@@ -127,6 +133,11 @@ __all__ = [
     "OARejectionsRecord",
     "OARejectionsResponse",
     "OARejectionsFieldsResponse",
+    # OA Search API
+    "OASearchClient",
+    "OASearchRecord",
+    "OASearchResponse",
+    "OASearchDownloadResponse",
     # Enriched Citations API
     "EnrichedCitationsClient",
     "CitationCategoryCode",

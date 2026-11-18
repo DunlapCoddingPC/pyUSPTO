@@ -32,6 +32,11 @@ from pyUSPTO.models.oa_rejections import (
     OARejectionsRecord,
     OARejectionsResponse,
 )
+from pyUSPTO.models.oa_search import (
+    OASearchDownloadResponse,
+    OASearchRecord,
+    OASearchResponse,
+)
 from pyUSPTO.models.petition_decisions import (
     DocumentDownloadOption,
     PetitionDecision,
@@ -65,6 +70,10 @@ __all__ = [
     "OARejectionsRecord",
     "OARejectionsResponse",
     "OARejectionsFieldsResponse",
+    # OA Search Models
+    "OASearchRecord",
+    "OASearchResponse",
+    "OASearchDownloadResponse",
     "EnrichedCitation",
     "EnrichedCitationResponse",
     "EnrichedCitationFieldsResponse",
