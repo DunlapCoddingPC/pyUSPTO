@@ -44,6 +44,9 @@ def _env_values() -> dict[str, Any]:
         "oa_search_base_url": os.environ.get(
             "USPTO_OA_SEARCH_BASE_URL", DEFAULT_BASE_URL
         ),
+        "trademark_decisions_base_url": os.environ.get(
+            "USPTO_TRADEMARK_DECISIONS_BASE_URL", DEFAULT_BASE_URL
+        ),
         "http_config": HTTPConfig.from_env(),
     }
 
@@ -67,6 +70,7 @@ class USPTOConfig:
         oa_rejections_base_url: str | None = None,
         oa_citations_base_url: str | None = None,
         oa_search_base_url: str | None = None,
+        trademark_decisions_base_url: str | None = None,
         http_config: HTTPConfig | None = None,
         include_raw_data: bool = False,
     ):
@@ -86,6 +90,7 @@ class USPTOConfig:
             oa_rejections_base_url: Base URL for the Office Action Rejections API
             oa_citations_base_url: Base URL for the Office Action Citations API
             oa_search_base_url: Base URL for the Office Action Search API
+            trademark_decisions_base_url: Base URL for the Trademark Decisions and Proceedings API
             http_config: Optional HTTPConfig for request handling (uses defaults if None)
             include_raw_data: If True, store raw JSON in response objects for debugging (default: False)
         """
@@ -126,6 +131,11 @@ class USPTOConfig:
         )
         self.oa_search_base_url = (
             oa_search_base_url if oa_search_base_url else env["oa_search_base_url"]
+        )
+        self.trademark_decisions_base_url = (
+            trademark_decisions_base_url
+            if trademark_decisions_base_url
+            else env["trademark_decisions_base_url"]
         )
 
         self.http_config = http_config if http_config else env["http_config"]
