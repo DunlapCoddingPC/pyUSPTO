@@ -17,6 +17,7 @@ from pyUSPTO.clients.petition_decisions import (
 from pyUSPTO.clients.ptab_appeals import PTABAppealsClient
 from pyUSPTO.clients.ptab_interferences import PTABInterferencesClient
 from pyUSPTO.clients.ptab_trials import PTABTrialsClient
+from pyUSPTO.clients.trademark_decisions import TrademarkDecisionsClient
 
 __all__ = [
     "BulkDataClient",
@@ -25,6 +26,7 @@ __all__ = [
     "OACitationsClient",
     "OARejectionsClient",
     "OASearchClient",
+    "TrademarkDecisionsClient",
     "PatentDataClient",
     "PetitionDecisionsClient",
     "FinalPetitionDecisionsClient",

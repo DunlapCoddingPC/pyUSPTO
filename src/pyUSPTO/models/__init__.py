@@ -52,6 +52,10 @@ from pyUSPTO.models.ptab import (
     PTABTrialProceeding,
     PTABTrialProceedingResponse,
 )
+from pyUSPTO.models.trademark_decisions import (
+    TrademarkDecision,
+    TrademarkDecisionResponse,
+)
 
 __all__ = [
     "FromDictProtocol",
@@ -74,6 +78,9 @@ __all__ = [
     "OASearchRecord",
     "OASearchResponse",
     "OASearchDownloadResponse",
+    # Trademark Decisions Models
+    "TrademarkDecision",
+    "TrademarkDecisionResponse",
     "EnrichedCitation",
     "EnrichedCitationResponse",
     "EnrichedCitationFieldsResponse",
