@@ -47,8 +47,8 @@ class TrademarkDecisionsClient(BaseUSPTOClient[TrademarkDecisionResponse]):
     DEFAULT_SORT: ClassVar[str] = "decisionActionDate desc"
 
     # Paginated sorts end on these fields: the API orders tied records
-    # differently for different page sizes, so offset pages would repeat and
-    # skip decisions. No sortable field is unique, so several fields are needed.
+    # differently from one request to the next, so offset pages would repeat
+    # and skip decisions. No sortable field is unique, so several fields are needed.
     TIEBREAK_SORT_FIELDS: ClassVar[tuple[str, ...]] = (
         "fileSize",
         "petitionNumber",
@@ -661,8 +661,8 @@ class TrademarkDecisionsClient(BaseUSPTOClient[TrademarkDecisionResponse]):
         size with ``limit`` (GET, 1 to 100) or
         ``post_body["pagination"]["limit"]`` (POST).
 
-        The API orders tied records differently for different page sizes, so
-        pages would otherwise repeat and skip decisions. The method therefore
+        The API orders tied records differently from one request to the next,
+        so pages would otherwise repeat and skip decisions. The method therefore
         adds sort keys after the caller's sort: ``fileSize``, ``petitionNumber``,
         ``serialNumber``, ``partyName``, and ``documentTypeDescriptionText``,
         each ascending, skipping any field the caller's sort already names.
