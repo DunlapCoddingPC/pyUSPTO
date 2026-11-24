@@ -13,6 +13,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `search_applications` takes `docket_number_q`, one docket number or a list. A single word with `*` or `?` is a wildcard pattern; a value with whitespace or a special character is quoted and matches exactly.
 - `get_firm_portfolio` takes `docket_number`, one docket number or a list, matched as in `search_applications(docket_number_q=...)`.
 - `OASearchClient` for the Office Action Search API: `search`, `paginate`, `get_record_by_id`, `download_search_results` (JSON or CSV), `get_office_action_text`, and `download_office_action_text`. Search results hold the first 500 characters of each office action; the text methods return the whole office action. `USPTOConfig` takes `oa_search_base_url` (environment variable `USPTO_OA_SEARCH_BASE_URL`).
+- `OASearchClient.get_record_by_id`, `get_office_action_text`, and `download_office_action_text` strip whitespace from the office action record identifier and raise `ValueError` for a blank one. An identifier with a trailing newline or space no longer returns HTTP 404 for a record that exists.
 
 ### Changed
 
