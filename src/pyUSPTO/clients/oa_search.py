@@ -118,10 +118,10 @@ class OASearchClient(BaseUSPTOClient[OASearchResponse]):
     def _require_record_identifier(office_action_record_identifier: str) -> str:
         """Return the office action record identifier without surrounding whitespace.
 
-        A blank identifier makes the API return an arbitrary application, so the
-        helper raises before any request is sent. Surrounding whitespace would be
-        percent-encoded into the URL and turn a real record into an HTTP 404, so
-        the helper strips the identifier and the caller uses the stripped value.
+        A blank identifier raises before any request is sent. Surrounding
+        whitespace would be percent-encoded into the URL and turn a real record
+        into an HTTP 404, so the helper strips the identifier and the caller
+        uses the stripped value.
 
         Args:
             office_action_record_identifier: The identifier to check.
@@ -211,7 +211,7 @@ class OASearchClient(BaseUSPTOClient[OASearchResponse]):
             query: Direct query string in USPTO search syntax. The query takes
                 precedence over the convenience filters.
             sort: Sort as "field order", e.g. "submissionDate desc". A list sends
-                one sort parameter per key; the API rejects comma-joined keys.
+                one sort parameter per key.
             offset: Number of records to skip (pagination).
             limit: Maximum number of records to return.
             facets: Facet configuration string.
@@ -350,8 +350,7 @@ class OASearchClient(BaseUSPTOClient[OASearchResponse]):
             Optional[OASearchRecord]: The office action record if found, None otherwise.
 
         Raises:
-            ValueError: If office_action_record_identifier is empty or blank. A
-                blank identifier makes the API return an arbitrary application.
+            ValueError: If office_action_record_identifier is empty or blank.
             USPTOApiNotFoundError: If the API has no record with the identifier.
                 The API answers an unknown identifier with HTTP 404.
 
