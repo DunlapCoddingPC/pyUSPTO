@@ -103,7 +103,9 @@ print("Example 6: Paginate through results")
 print("-" * 40)
 
 count = 0
-for record in client.paginate(application_number_q=APPLICATION_NUMBER, limit=3):
+for record in client.paginate(
+    application_number_q=APPLICATION_NUMBER, sort="submissionDate asc", limit=3
+):
     count += 1
     print(f"  {count}. {record.submission_date}: {record.document_code}")
 
