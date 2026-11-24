@@ -25,6 +25,7 @@ from pyUSPTO.clients.petition_decisions import (
 from pyUSPTO.clients.ptab_appeals import PTABAppealsClient
 from pyUSPTO.clients.ptab_interferences import PTABInterferencesClient
 from pyUSPTO.clients.ptab_trials import PTABTrialsClient
+from pyUSPTO.clients.trademark_decisions import TrademarkDecisionsClient
 from pyUSPTO.config import USPTOConfig
 from pyUSPTO.exceptions import (
     FormatNotAvailableError,
@@ -90,6 +91,10 @@ from pyUSPTO.models.ptab import (
     PTABTrialProceeding,
     PTABTrialProceedingResponse,
 )
+from pyUSPTO.models.trademark_decisions import (
+    TrademarkDecision,
+    TrademarkDecisionResponse,
+)
 from pyUSPTO.warnings import (
     USPTOBooleanParseWarning,
     USPTODataMismatchWarning,
@@ -138,6 +143,10 @@ __all__ = [
     "OASearchRecord",
     "OASearchResponse",
     "OASearchDownloadResponse",
+    # Trademark Decisions API
+    "TrademarkDecisionsClient",
+    "TrademarkDecision",
+    "TrademarkDecisionResponse",
     # Enriched Citations API
     "EnrichedCitationsClient",
     "CitationCategoryCode",
