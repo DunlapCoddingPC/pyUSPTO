@@ -14,6 +14,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `get_firm_portfolio` takes `docket_number`, one docket number or a list, matched as in `search_applications(docket_number_q=...)`.
 - `OASearchClient` for the Office Action Search API: `search`, `paginate`, `get_record_by_id`, `download_search_results` (JSON or CSV), `get_office_action_text`, and `download_office_action_text`. Search results hold the first 500 characters of each office action; the text methods return the whole office action. `USPTOConfig` takes `oa_search_base_url` (environment variable `USPTO_OA_SEARCH_BASE_URL`).
 - `OASearchClient.get_record_by_id`, `get_office_action_text`, and `download_office_action_text` strip whitespace from the office action record identifier and raise `ValueError` for a blank one. An identifier with a trailing newline or space no longer returns HTTP 404 for a record that exists.
+- `TrademarkDecisionsClient` for the Trademark Decisions and Proceedings API: `search_decisions`, `paginate_decisions`, `get_decision_by_id`, `download_decisions` (JSON or CSV), and `download_decision_document` (Administrative PDFs). `USPTOConfig` takes `trademark_decisions_base_url` (environment variable `USPTO_TRADEMARK_DECISIONS_BASE_URL`).
 
 ### Changed
 

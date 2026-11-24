@@ -14,4 +14,5 @@ Models
    patent_data
    petition_decisions
    ptab
+   trademark_decisions
    utils

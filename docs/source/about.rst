@@ -55,6 +55,8 @@ pyUSPTO provides the following clients:
      - Search citation data from Office Actions derived from Form PTO-892, Form PTO-1449, and Office Action text.
    * - :class:`~pyUSPTO.OASearchClient`
      - Search the office actions of patent applications, retrieve an office action record by identifier, read or download the full office action text, and download search results as JSON or CSV.
+   * - :class:`~pyUSPTO.TrademarkDecisionsClient`
+     - Search trademark decisions and proceedings (expungement and reexamination, petitions to the Director, and administrative orders), retrieve a decision by document identifier, download search results as JSON or CSV, and download the PDF of an administrative decision.
 
 Requirements
 ------------
