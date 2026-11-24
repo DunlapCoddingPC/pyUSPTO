@@ -1,9 +1,11 @@
 """Tests for the TrademarkDecisionsClient in pyUSPTO.clients.trademark_decisions.
 
 This module tests TrademarkDecisionsClient initialization, search, lookup by
-document identifier, and pagination.
+document identifier, search result downloads, Administrative PDF downloads, and
+pagination.
 """
 
+import io
 import warnings
 from collections.abc import Iterator
 from datetime import date
@@ -11,6 +13,7 @@ from typing import Any
 from unittest.mock import MagicMock, patch
 
 import pytest
+import requests
 
 from pyUSPTO.clients.trademark_decisions import TrademarkDecisionsClient
 from pyUSPTO.config import USPTOConfig
@@ -30,6 +33,11 @@ SERIAL_IDS = [
 ]
 SEARCH_ENDPOINT = "api/v1/trademark/decision-proceeding/search"
 BY_ID_ENDPOINT = f"api/v1/trademark/decision-proceeding/search/{ER_ID}"
+DOWNLOAD_ENDPOINT = "api/v1/trademark/decision-proceeding/search/download"
+ADMIN_PDF_URL = (
+    "https://api.uspto.gov/api/v1/trademark/decision-proceeding/file/"
+    f"proceedings-decisions/{ADMIN_ID}.pdf"
+)
 DEFAULT_PAGINATION_SORT = [
     "decisionActionDate desc",
     "fileSize asc",
@@ -60,6 +68,30 @@ def client_with_mocked_request(
     """Provides a client with a mocked _get_model method."""
     with patch.object(client, "_get_model", autospec=True) as mock_get_model:
         yield client, mock_get_model
+
+
+@pytest.fixture
+def client_with_mocked_stream(
+    client: TrademarkDecisionsClient,
+) -> Iterator[tuple[TrademarkDecisionsClient, MagicMock]]:
+    """Provides a client with a mocked _stream_request method."""
+    with patch.object(client, "_stream_request", autospec=True) as mock_stream_request:
+        mock_stream_request.return_value = MagicMock(spec=requests.Response)
+        yield client, mock_stream_request
+
+
+@pytest.fixture
+def admin_decision() -> TrademarkDecision:
+    """Provides the Administrative record 643277abad9b..."""
+    return TrademarkDecision(
+        document_identifier=ADMIN_ID,
+        decision_proceeding_category="Administrative",
+        decision_action_date=date(2023, 1, 17),
+        party_name="In re Jerome Eady, Jr.",
+        file_name="tm-show-cause-order-jerome-eady-redacted.pdf",
+        file_size=1700,
+        file_download_uri=ADMIN_PDF_URL,
+    )
 
 
 @pytest.fixture
@@ -647,3 +679,336 @@ class TestPaginateDecisions:
                 "limit": 2,
             },
         ]
+
+
+class TestDownloadDecisions:
+    """Tests for the download_decisions method."""
+
+    def test_json_calls_get_model(
+        self,
+        client_with_mocked_request: tuple[TrademarkDecisionsClient, MagicMock],
+        response_with_decision: TrademarkDecisionResponse,
+    ) -> None:
+        client, mock_get_model = client_with_mocked_request
+        mock_get_model.return_value = response_with_decision
+
+        result = client.download_decisions(
+            format="json", query="serialNumber:86853515", offset=1, limit=2
+        )
+
+        assert result is response_with_decision
+        mock_get_model.assert_called_once_with(
+            method="GET",
+            endpoint=DOWNLOAD_ENDPOINT,
+            response_class=TrademarkDecisionResponse,
+            params={
+                "format": "json",
+                "q": "serialNumber:86853515",
+                "offset": 1,
+                "limit": 2,
+            },
+        )
+
+    def test_format_defaults_to_json(
+        self,
+        client_with_mocked_request: tuple[TrademarkDecisionsClient, MagicMock],
+    ) -> None:
+        client, mock_get_model = client_with_mocked_request
+
+        client.download_decisions()
+
+        mock_get_model.assert_called_once_with(
+            method="GET",
+            endpoint=DOWNLOAD_ENDPOINT,
+            response_class=TrademarkDecisionResponse,
+            params={"format": "json"},
+        )
+
+    def test_sort_list_sent_comma_joined(
+        self,
+        client_with_mocked_request: tuple[TrademarkDecisionsClient, MagicMock],
+    ) -> None:
+        client, mock_get_model = client_with_mocked_request
+
+        client.download_decisions(sort=["decisionActionDate asc", "fileSize asc"])
+
+        assert mock_get_model.call_args.kwargs["params"]["sort"] == (
+            "decisionActionDate asc,fileSize asc"
+        )
+
+    def test_sort_string_sent_as_is(
+        self,
+        client_with_mocked_request: tuple[TrademarkDecisionsClient, MagicMock],
+    ) -> None:
+        client, mock_get_model = client_with_mocked_request
+
+        client.download_decisions(sort="decisionActionDate asc")
+
+        assert mock_get_model.call_args.kwargs["params"]["sort"] == (
+            "decisionActionDate asc"
+        )
+
+    def test_convenience_filter_builds_q(
+        self,
+        client_with_mocked_request: tuple[TrademarkDecisionsClient, MagicMock],
+    ) -> None:
+        client, mock_get_model = client_with_mocked_request
+
+        client.download_decisions(serial_number_q=86853515)
+
+        assert mock_get_model.call_args.kwargs["params"] == {
+            "format": "json",
+            "q": "serialNumber:86853515",
+        }
+
+    def test_every_convenience_filter_is_forwarded(
+        self,
+        client_with_mocked_request: tuple[TrademarkDecisionsClient, MagicMock],
+    ) -> None:
+        client, mock_get_model = client_with_mocked_request
+
+        client.download_decisions(
+            serial_number_q=86853515,
+            registration_number_q=5367228,
+            petition_number_q="2023-100276E",
+            decision_proceeding_category_q="ExpungReexam",
+            proceeding_type_category_q="EXPUNGEMENT",
+            document_type_q="NOTICE OF TERMINATION ISSUED - EXPUNGEMENT",
+            filing_basis_q="44(e)",
+            mark_q="HUAWEI P15",
+            registrant_name_q="Huawei Technologies Co., Ltd.",
+            petitioner_name_q="Knobbe Martens Olson & Bear, LLP",
+            party_name_q="In re Jerome Eady, Jr.",
+            registrant_country_q="CHINA",
+            ocr_text_q="Huawei",
+            decision_date_from_q="2023-09-01",
+            decision_date_to_q="2023-09-30",
+            precedential_q=False,
+            initiated_by_director_q=False,
+        )
+
+        assert mock_get_model.call_args.kwargs["params"]["q"] == (
+            "serialNumber:86853515"
+            " AND registrationNumber:5367228"
+            " AND petitionNumber:2023-100276E"
+            " AND decisionProceedingCategory:ExpungReexam"
+            " AND proceedingTypeCategory:EXPUNGEMENT"
+            ' AND documentTypeDescriptionText:"NOTICE OF TERMINATION ISSUED - EXPUNGEMENT"'
+            ' AND filingBasis:"44(e)"'
+            ' AND markLiteralText:"HUAWEI P15"'
+            ' AND registrantName:"Huawei Technologies Co., Ltd."'
+            ' AND petitionerName:"Knobbe Martens Olson & Bear, LLP"'
+            ' AND partyName:"In re Jerome Eady, Jr."'
+            " AND registrantCitizenshipCountryName:CHINA"
+            " AND ocrSearchText:Huawei"
+            " AND decisionActionDate:[2023-09-01 TO 2023-09-30]"
+            " AND precedentialIndicator:false"
+            " AND initiatedByDirectorIndicator:false"
+        )
+
+    def test_query_wins_over_convenience_filter(
+        self,
+        client_with_mocked_request: tuple[TrademarkDecisionsClient, MagicMock],
+    ) -> None:
+        client, mock_get_model = client_with_mocked_request
+
+        client.download_decisions(
+            query="registrationNumber:5367228", serial_number_q=86853515
+        )
+
+        assert mock_get_model.call_args.kwargs["params"]["q"] == (
+            "registrationNumber:5367228"
+        )
+
+    def test_pass_through_parameters(
+        self,
+        client_with_mocked_request: tuple[TrademarkDecisionsClient, MagicMock],
+    ) -> None:
+        client, mock_get_model = client_with_mocked_request
+
+        client.download_decisions(
+            offset=1,
+            limit=3000,
+            fields="serialNumber,decisionActionDate",
+            filters="decisionProceedingCategory Administrative",
+            range_filters="decisionActionDate 2025-01-01:2025-12-31",
+            additional_query_params={"extra": "value"},
+        )
+
+        assert mock_get_model.call_args.kwargs["params"] == {
+            "format": "json",
+            "offset": 1,
+            "limit": 3000,
+            "fields": "serialNumber,decisionActionDate",
+            "filters": "decisionProceedingCategory Administrative",
+            "rangeFilters": "decisionActionDate 2025-01-01:2025-12-31",
+            "extra": "value",
+        }
+
+    def test_bad_code_raises_before_any_request(
+        self,
+        client_with_mocked_request: tuple[TrademarkDecisionsClient, MagicMock],
+    ) -> None:
+        client, mock_get_model = client_with_mocked_request
+
+        with pytest.raises(ValueError, match="petitionNumber filter cannot read"):
+            client.download_decisions(petition_number_q="A OR B")
+
+        mock_get_model.assert_not_called()
+
+    def test_csv_without_destination_returns_stream_response(
+        self,
+        client_with_mocked_stream: tuple[TrademarkDecisionsClient, MagicMock],
+    ) -> None:
+        client, mock_stream_request = client_with_mocked_stream
+
+        result = client.download_decisions(format="csv", serial_number_q=86853515)
+
+        assert result is mock_stream_request.return_value
+        mock_stream_request.assert_called_once_with(
+            method="GET",
+            endpoint=DOWNLOAD_ENDPOINT,
+            params={"format": "csv", "q": "serialNumber:86853515"},
+        )
+
+    def test_csv_with_destination_saves_file(
+        self,
+        client_with_mocked_stream: tuple[TrademarkDecisionsClient, MagicMock],
+        tmp_path: Any,
+    ) -> None:
+        client, mock_stream_request = client_with_mocked_stream
+        expected_path = str(tmp_path / "trademark_decisions.csv")
+
+        with patch.object(
+            client, "_save_response_to_file", autospec=True, return_value=expected_path
+        ) as mock_save:
+            result = client.download_decisions(
+                format="csv",
+                serial_number_q=86853515,
+                destination=str(tmp_path),
+            )
+
+        assert result == expected_path
+        mock_save.assert_called_once_with(
+            response=mock_stream_request.return_value,
+            destination=str(tmp_path),
+            file_name="trademark_decisions.csv",
+            overwrite=False,
+        )
+
+    def test_csv_custom_file_name_and_overwrite_pass_through(
+        self,
+        client_with_mocked_stream: tuple[TrademarkDecisionsClient, MagicMock],
+        tmp_path: Any,
+    ) -> None:
+        client, mock_stream_request = client_with_mocked_stream
+        expected_path = str(tmp_path / "serial_86853515.csv")
+
+        with patch.object(
+            client, "_save_response_to_file", autospec=True, return_value=expected_path
+        ) as mock_save:
+            result = client.download_decisions(
+                format="csv",
+                serial_number_q=86853515,
+                destination=str(tmp_path),
+                file_name="serial_86853515.csv",
+                overwrite=True,
+            )
+
+        assert result == expected_path
+        mock_save.assert_called_once_with(
+            response=mock_stream_request.return_value,
+            destination=str(tmp_path),
+            file_name="serial_86853515.csv",
+            overwrite=True,
+        )
+
+
+class TestDownloadDecisionDocument:
+    """Tests for the download_decision_document method."""
+
+    def test_calls_download_file_with_record_uri(
+        self,
+        client: TrademarkDecisionsClient,
+        admin_decision: TrademarkDecision,
+        tmp_path: Any,
+    ) -> None:
+        with patch.object(client, "_download_file", autospec=True) as mock_download:
+            result = client.download_decision_document(
+                admin_decision,
+                destination=str(tmp_path),
+                file_name="eady.pdf",
+                overwrite=True,
+            )
+
+        mock_download.assert_called_once_with(
+            url=ADMIN_PDF_URL,
+            destination=str(tmp_path),
+            file_name="eady.pdf",
+            overwrite=True,
+        )
+        assert result is mock_download.return_value
+
+    def test_file_name_defaults_to_none(
+        self,
+        client: TrademarkDecisionsClient,
+        admin_decision: TrademarkDecision,
+    ) -> None:
+        with patch.object(client, "_download_file", autospec=True) as mock_download:
+            client.download_decision_document(admin_decision)
+
+        mock_download.assert_called_once_with(
+            url=ADMIN_PDF_URL,
+            destination=None,
+            file_name=None,
+            overwrite=False,
+        )
+
+    def test_without_file_download_uri_raises(
+        self,
+        client: TrademarkDecisionsClient,
+        decision: TrademarkDecision,
+    ) -> None:
+        with patch.object(client, "_download_file", autospec=True) as mock_download:
+            with pytest.raises(
+                ValueError,
+                match=(
+                    "TrademarkDecision has no file_download_uri; only "
+                    "Administrative decisions have a downloadable file."
+                ),
+            ):
+                client.download_decision_document(decision)
+
+        mock_download.assert_not_called()
+
+    def test_saves_pdf_under_url_name(
+        self,
+        client: TrademarkDecisionsClient,
+        admin_decision: TrademarkDecision,
+        tmp_path: Any,
+    ) -> None:
+        body = b"%PDF-1.7\n%test\n"
+        response = requests.Response()
+        response.status_code = 200
+        response.url = ADMIN_PDF_URL
+        response.headers["Content-Type"] = "application/pdf"
+        response.raw = io.BytesIO(body)
+
+        with patch.object(
+            client, "_execute_request", autospec=True, return_value=response
+        ) as mock_execute:
+            result = client.download_decision_document(
+                admin_decision, destination=str(tmp_path)
+            )
+
+        mock_execute.assert_called_once_with(
+            method="GET",
+            url=ADMIN_PDF_URL,
+            params=None,
+            json_data=None,
+            stream=True,
+        )
+        expected_path = tmp_path / f"{ADMIN_ID}.pdf"
+        assert result == str(expected_path)
+        assert expected_path.read_bytes() == body
+        assert [p.name for p in tmp_path.iterdir()] == [f"{ADMIN_ID}.pdf"]

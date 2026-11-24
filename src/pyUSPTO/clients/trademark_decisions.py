@@ -11,6 +11,8 @@ import warnings
 from collections.abc import Iterator
 from typing import Any, ClassVar
 
+import requests
+
 from pyUSPTO.clients.base import BaseUSPTOClient
 from pyUSPTO.clients.query import all_of, boolean, code, date_range, text
 from pyUSPTO.config import USPTOConfig
@@ -404,6 +406,248 @@ class TrademarkDecisionsClient(BaseUSPTOClient[TrademarkDecisionResponse]):
         return self._get_decision_from_response(
             response_data=response_data,
             document_identifier_for_validation=stripped_identifier,
+        )
+
+    def download_decisions(
+        self,
+        format: str = "json",
+        query: str | None = None,
+        sort: str | list[str] | None = None,
+        offset: int | None = None,
+        limit: int | None = None,
+        fields: str | None = None,
+        filters: str | None = None,
+        range_filters: str | None = None,
+        # Convenience query parameters
+        serial_number_q: int | str | list[int | str] | None = None,
+        registration_number_q: int | str | list[int | str] | None = None,
+        petition_number_q: str | list[str] | None = None,
+        decision_proceeding_category_q: str | list[str] | None = None,
+        proceeding_type_category_q: str | list[str] | None = None,
+        document_type_q: str | list[str] | None = None,
+        filing_basis_q: str | list[str] | None = None,
+        mark_q: str | list[str] | None = None,
+        registrant_name_q: str | list[str] | None = None,
+        petitioner_name_q: str | list[str] | None = None,
+        party_name_q: str | list[str] | None = None,
+        registrant_country_q: str | list[str] | None = None,
+        ocr_text_q: str | list[str] | None = None,
+        decision_date_from_q: str | None = None,
+        decision_date_to_q: str | None = None,
+        precedential_q: bool | None = None,
+        initiated_by_director_q: bool | None = None,
+        additional_query_params: dict[str, Any] | None = None,
+        # File save options (for CSV format)
+        file_name: str | None = None,
+        destination: str | None = None,
+        overwrite: bool = False,
+    ) -> TrademarkDecisionResponse | requests.Response | str:
+        """Download trademark decision search results as JSON or CSV.
+
+        The download endpoint takes the same query, sort, and filter parameters
+        as :meth:`search_decisions`, plus ``format``. The convenience filters
+        follow the same rules as in :meth:`search_decisions`.
+
+        The JSON download returns the same envelope as the search, but the
+        response's ``count`` is the number of records returned, not the total
+        number of matches. In a CSV download, the column order varies from one
+        result set to another, and ``ocrSearchText`` cells contain line breaks,
+        so read the rows with the ``csv`` module instead of splitting lines.
+
+        A large download of full records can fail with HTTP 502. A 3,000-record
+        JSON download of full records failed while the same download with a
+        short ``fields`` list succeeded. Pass ``fields`` to shrink the rows.
+
+        Args:
+            format: Download format, either "json" or "csv". Defaults to "json".
+            query: Direct query string in USPTO search syntax. The query takes
+                precedence over the convenience filters.
+            sort: Sort as "field order", e.g. "decisionActionDate desc". A list
+                of keys is sent as one comma-joined ``sort`` value.
+            offset: Number of records to skip.
+            limit: Maximum number of records to return, 1 to 3000. The API
+                returns 25 records when limit is not given.
+            fields: Specific fields to return, comma-separated.
+            filters: Filter as "field value" (a space, not a colon), e.g.
+                "decisionProceedingCategory Administrative".
+            range_filters: Range filter as "field from:to", e.g.
+                "decisionActionDate 2025-01-01:2025-12-31".
+            serial_number_q: Filter by trademark serial number.
+            registration_number_q: Filter by trademark registration number.
+            petition_number_q: Filter by petition number.
+            decision_proceeding_category_q: Filter by decision category:
+                "ExpungReexam", "PetitionsToDirector", or "Administrative".
+            proceeding_type_category_q: Filter by proceeding type:
+                "EXPUNGEMENT" or "REEXAMINATION".
+            document_type_q: Filter by document type description.
+            filing_basis_q: Filter by filing basis, e.g. "44(e)".
+            mark_q: Filter by the literal text of the mark.
+            registrant_name_q: Filter by registrant name.
+            petitioner_name_q: Filter by petitioner name.
+            party_name_q: Filter by party name.
+            registrant_country_q: Filter by registrant citizenship country.
+            ocr_text_q: Filter by words in the decision's OCR text.
+            decision_date_from_q: Filter decisions from this date (YYYY-MM-DD).
+            decision_date_to_q: Filter decisions to this date (YYYY-MM-DD).
+            precedential_q: Filter by the precedential indicator.
+            initiated_by_director_q: Filter by the initiated-by-Director
+                indicator.
+            additional_query_params: Additional custom query parameters.
+            file_name: Optional filename for CSV downloads. Defaults to
+                "trademark_decisions.csv".
+            destination: Optional directory path to save the CSV file. If None,
+                the method returns the streaming Response.
+            overwrite: Whether to overwrite an existing file. Default False.
+
+        Returns:
+            Union[TrademarkDecisionResponse, requests.Response, str]:
+                - If format="json": Returns TrademarkDecisionResponse
+                - If format="csv" and destination is None: Returns streaming Response
+                - If format="csv" and destination is set: Returns str path to saved file
+
+        Raises:
+            FileExistsError: If the CSV file exists and overwrite=False.
+            ValueError: If a convenience filter value cannot be read.
+
+        Examples:
+            # Download as JSON
+            >>> download = client.download_decisions(
+            ...     format="json",
+            ...     serial_number_q=86853515,
+            ...     sort=["decisionActionDate asc", "fileSize asc"],
+            ...     offset=1,
+            ...     limit=2,
+            ... )
+            >>> for decision in download.trademark_decisions_data_bag:
+            ...     print(decision.document_identifier)
+
+            # Download CSV and save to file
+            >>> file_path = client.download_decisions(
+            ...     format="csv",
+            ...     serial_number_q=86853515,
+            ...     destination="./downloads",
+            ... )
+            >>> print(f"Saved to: {file_path}")
+        """
+        endpoint = self.ENDPOINTS["download_decisions"]
+
+        params: dict[str, Any] = {"format": format}
+        final_q = query
+
+        if final_q is None:
+            final_q = self._decisions_query(
+                serial_number_q=serial_number_q,
+                registration_number_q=registration_number_q,
+                petition_number_q=petition_number_q,
+                decision_proceeding_category_q=decision_proceeding_category_q,
+                proceeding_type_category_q=proceeding_type_category_q,
+                document_type_q=document_type_q,
+                filing_basis_q=filing_basis_q,
+                mark_q=mark_q,
+                registrant_name_q=registrant_name_q,
+                petitioner_name_q=petitioner_name_q,
+                party_name_q=party_name_q,
+                registrant_country_q=registrant_country_q,
+                ocr_text_q=ocr_text_q,
+                decision_date_from_q=decision_date_from_q,
+                decision_date_to_q=decision_date_to_q,
+                precedential_q=precedential_q,
+                initiated_by_director_q=initiated_by_director_q,
+            )
+
+        # Add parameters
+        if final_q is not None:
+            params["q"] = final_q
+        if sort is not None:
+            params["sort"] = sort if isinstance(sort, str) else ",".join(sort)
+        if offset is not None:
+            params["offset"] = offset
+        if limit is not None:
+            params["limit"] = limit
+        if fields is not None:
+            params["fields"] = fields
+        if filters is not None:
+            params["filters"] = filters
+        if range_filters is not None:
+            params["rangeFilters"] = range_filters
+
+        if additional_query_params:
+            params.update(additional_query_params)
+
+        if format.lower() == "json":
+            # For JSON, parse the response
+            return self._get_model(
+                method="GET",
+                endpoint=endpoint,
+                response_class=TrademarkDecisionResponse,
+                params=params,
+            )
+
+        # For CSV or other formats, get streaming response
+        result = self._stream_request(method="GET", endpoint=endpoint, params=params)
+
+        if destination is not None:
+            # Save to file using the base class helper
+            return self._save_response_to_file(
+                response=result,
+                destination=destination,
+                file_name=file_name or "trademark_decisions.csv",
+                overwrite=overwrite,
+            )
+        # Return streaming response for manual handling
+        return result
+
+    def download_decision_document(
+        self,
+        decision: TrademarkDecision,
+        destination: str | None = None,
+        file_name: str | None = None,
+        overwrite: bool = False,
+    ) -> str:
+        """Download the PDF of an Administrative trademark decision.
+
+        Only Administrative records carry a ``file_download_uri``. The API
+        sends the PDF with no Content-Disposition header, so the file is saved
+        under the name in the URL, ``<document_identifier>.pdf``, unless
+        file_name is given. The record's ``file_name`` is not used as the
+        default, because file names are not unique across records.
+
+        Args:
+            decision: TrademarkDecision whose PDF to download.
+            destination: Optional directory path where the file should be saved.
+                If not provided, saves to the current directory.
+            file_name: Optional filename for the downloaded file. If not
+                provided, the name comes from the URL.
+            overwrite: Whether to overwrite an existing file. Defaults to False.
+
+        Returns:
+            str: The absolute path to the saved PDF.
+
+        Raises:
+            ValueError: If the decision has no file_download_uri (every
+                ExpungReexam and PetitionsToDirector record).
+            FileExistsError: If the file exists and overwrite=False.
+
+        Examples:
+            >>> decision = client.get_decision_by_id(
+            ...     "643277abad9bad940bfdf5454a3e883beb746491733754548c7915d89114ba8b"
+            ... )
+            >>> path = client.download_decision_document(
+            ...     decision, destination="./downloads"
+            ... )
+            >>> print(path)
+        """
+        if decision.file_download_uri is None:
+            raise ValueError(
+                "TrademarkDecision has no file_download_uri; only Administrative "
+                "decisions have a downloadable file."
+            )
+
+        return self._download_file(
+            url=decision.file_download_uri,
+            destination=destination,
+            file_name=file_name,
+            overwrite=overwrite,
         )
 
     def paginate_decisions(
