@@ -21,6 +21,7 @@ class TestUSPTOConfig:
         assert config.oa_rejections_base_url == "https://api.uspto.gov"
         assert config.oa_citations_base_url == "https://api.uspto.gov"
         assert config.oa_search_base_url == "https://api.uspto.gov"
+        assert config.trademark_decisions_base_url == "https://api.uspto.gov"
         assert config.http_config is not None
         assert isinstance(config.http_config, HTTPConfig)
 
@@ -74,6 +75,7 @@ class TestUSPTOConfig:
             oa_rejections_base_url="https://rejections.example.com",
             oa_citations_base_url="https://oacitations.example.com",
             oa_search_base_url="https://oasearch.example.com",
+            trademark_decisions_base_url="https://tmdecisions.example.com",
         )
         assert config.bulk_data_base_url == "https://bulk.example.com"
         assert config.patent_data_base_url == "https://patent.example.com"
@@ -83,6 +85,7 @@ class TestUSPTOConfig:
         assert config.oa_rejections_base_url == "https://rejections.example.com"
         assert config.oa_citations_base_url == "https://oacitations.example.com"
         assert config.oa_search_base_url == "https://oasearch.example.com"
+        assert config.trademark_decisions_base_url == "https://tmdecisions.example.com"
 
     def test_config_from_env_custom_urls(self, monkeypatch):
         """Test USPTOConfig.from_env() reads custom URLs"""
@@ -103,6 +106,9 @@ class TestUSPTOConfig:
             "USPTO_OA_CITATIONS_BASE_URL", "https://oacitations.example.com"
         )
         monkeypatch.setenv("USPTO_OA_SEARCH_BASE_URL", "https://oasearch.example.com")
+        monkeypatch.setenv(
+            "USPTO_TRADEMARK_DECISIONS_BASE_URL", "https://tmdecisions.example.com"
+        )
 
         config = USPTOConfig.from_env()
         assert config.bulk_data_base_url == "https://bulk.example.com"
@@ -113,6 +119,7 @@ class TestUSPTOConfig:
         assert config.oa_rejections_base_url == "https://rejections.example.com"
         assert config.oa_citations_base_url == "https://oacitations.example.com"
         assert config.oa_search_base_url == "https://oasearch.example.com"
+        assert config.trademark_decisions_base_url == "https://tmdecisions.example.com"
 
     def test_http_config_sharing(self):
         """Test HTTPConfig can be shared across multiple USPTOConfig instances"""
