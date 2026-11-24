@@ -15,3 +15,4 @@ Clients
    ptab_appeals
    ptab_interferences
    ptab_trials
+   trademark_decisions

@@ -8,7 +8,7 @@
 
 A Python client library for interacting with the United States Patent and Trademark Office (USPTO) [Open Data Portal](https://data.uspto.gov/home) APIs.
 
-This package provides clients for interacting with the USPTO Bulk Data API, Patent Data API, Petition Decisions API, PTAB (Patent Trial and Appeal Board) APIs, Enriched Citations API, Office Action Text Retrieval API, Office Action Rejections API, Office Action Citations API, and Office Action Search API.
+This package provides clients for interacting with the USPTO Bulk Data API, Patent Data API, Petition Decisions API, PTAB (Patent Trial and Appeal Board) APIs, Enriched Citations API, Office Action Text Retrieval API, Office Action Rejections API, Office Action Citations API, Office Action Search API, and Trademark Decisions and Proceedings API.
 
 > [!IMPORTANT]
 > The USPTO has moved the Developer API to the Open Data Portal. This package is only concerned with the USPTO Open Data Portal API. The old API (`https://developer.uspto.gov/`) was formally decommissioned on June 5, 2026.
@@ -66,6 +66,7 @@ from pyUSPTO import (
     PTABTrialsClient,
     PTABAppealsClient,
     PTABInterferencesClient,
+    TrademarkDecisionsClient,
     USPTOConfig,
 )
 
@@ -82,6 +83,7 @@ citations_client = EnrichedCitationsClient(config=config)
 oa_client = OAActionsClient(config=config)
 oa_citations_client = OACitationsClient(config=config)
 oa_search_client = OASearchClient(config=config)
+trademark_decisions_client = TrademarkDecisionsClient(config=config)
 rejections_client = OARejectionsClient(config=config)
 ```
 
@@ -111,6 +113,7 @@ config = USPTOConfig(api_key="your_api_key_here")
 9. [Office Action Rejections API](#office-action-rejections-api)
 10. [Office Action Citations API](#office-action-citations-api)
 11. [Office Action Search API](#office-action-search-api)
+12. [Trademark Decisions and Proceedings API](#trademark-decisions-and-proceedings-api)
 
 ### Patent Data API
 
@@ -356,6 +359,21 @@ print(f"Found {response.count} office actions for application 14339556")
 ```
 
 See [`examples/oa_search_example.py`](examples/oa_search_example.py) for detailed examples including reading the full office action text, downloading search results as CSV, and paginating results.
+
+### Trademark Decisions and Proceedings API
+
+```python
+from pyUSPTO import TrademarkDecisionsClient, USPTOConfig
+
+config = USPTOConfig(api_key="your_api_key_here")
+client = TrademarkDecisionsClient(config=config)
+
+# Search for the decisions and proceedings of a trademark serial number
+response = client.search_decisions(serial_number_q=86853515)
+print(f"Found {response.count} records for serial number 86853515")
+```
+
+See [`examples/trademark_decisions_example.py`](examples/trademark_decisions_example.py) for detailed examples including searching by decision category, downloading the PDF of an Administrative decision, downloading search results as CSV, and paginating results.
 
 ## Documentation
 
